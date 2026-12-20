@@ -11,5 +11,6 @@ const alertSchema = new mongoose.Schema({
 
 alertSchema.index({ projectId: 1, isResolved: 1, createdAt: -1 })
 alertSchema.index({ executionId: 1, createdAt: -1 })
+alertSchema.index({ executionId: 1, alertType: 1 }, { unique: true })
 
 export default mongoose.model('Alert', alertSchema)

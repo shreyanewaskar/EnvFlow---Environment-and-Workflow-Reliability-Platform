@@ -27,8 +27,9 @@ export const workflowListQuerySchema = paginationSchema.extend({
 })
 
 export const createEventSchema = z.object({
+  eventId: z.string().trim().min(1).max(128).optional(),
   stepId: z.string().trim().min(1).max(100),
-  status: z.enum(['pending', 'succeeded', 'failed', 'skipped']),
+  status: z.enum(['pending', 'running', 'succeeded', 'failed', 'skipped']),
   message: z.string().trim().max(1000).optional().default(''),
   timestamp: z.coerce.date().optional(),
 }).strict()

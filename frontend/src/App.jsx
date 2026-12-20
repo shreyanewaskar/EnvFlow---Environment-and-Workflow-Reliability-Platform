@@ -1,41 +1,29 @@
-import { BrowserRouter, Link, Route, Routes } from 'react-router-dom'
-
-function HomePage() {
-  return (
-    <main className="mx-auto max-w-5xl px-6 py-20">
-      <p className="mb-3 text-sm font-semibold uppercase tracking-[0.2em] text-cyan-700">
-        Environment &amp; workflow reliability
-      </p>
-      <h1 className="text-4xl font-bold tracking-tight text-slate-950 sm:text-6xl">
-        EnvFlow
-      </h1>
-      <p className="mt-5 max-w-2xl text-lg leading-8 text-slate-600">
-        Understand the Environment. Track the Workflow. Find the Failure.
-      </p>
-      <p className="mt-10 text-sm text-slate-500">
-        Project initialization is complete. Feature development will be added in later phases.
-      </p>
-    </main>
-  )
-}
-
-function NotFoundPage() {
-  return (
-    <main className="mx-auto max-w-5xl px-6 py-20">
-      <h1 className="text-3xl font-bold text-slate-950">Page not found</h1>
-      <Link className="mt-4 inline-block text-cyan-700 underline" to="/">
-        Return to EnvFlow
-      </Link>
-    </main>
-  )
-}
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import DashboardPage from './pages/DashboardPage.jsx'
+import EnvironmentAnalyzerPage from './pages/EnvironmentAnalyzerPage.jsx'
+import ProjectsPage from './pages/ProjectsPage.jsx'
+import WorkflowsPage from './pages/WorkflowsPage.jsx'
+import InvestigationsPage from './pages/InvestigationsPage.jsx'
+import ExecutionsPage from './pages/ExecutionsPage.jsx'
+import AlertsPage from './pages/AlertsPage.jsx'
+import SettingsPage from './pages/SettingsPage.jsx'
+import ProjectDetailPage from './pages/ProjectDetailPage.jsx'
 
 function App() {
   return (
     <BrowserRouter>
       <Routes>
-        <Route path="/" element={<HomePage />} />
-        <Route path="*" element={<NotFoundPage />} />
+        <Route path="/" element={<DashboardPage />} />
+        <Route path="/dashboard" element={<Navigate to="/" replace />} />
+        <Route path="/projects" element={<ProjectsPage />} />
+        <Route path="/projects/:projectId" element={<ProjectDetailPage />} />
+        <Route path="/environments" element={<EnvironmentAnalyzerPage />} />
+        <Route path="/workflows" element={<WorkflowsPage />} />
+        <Route path="/investigations" element={<InvestigationsPage />} />
+        <Route path="/executions" element={<ExecutionsPage />} />
+        <Route path="/alerts" element={<AlertsPage />} />
+        <Route path="/settings" element={<SettingsPage />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>
   )

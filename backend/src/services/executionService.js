@@ -4,6 +4,7 @@ import WorkflowEvent from '../models/WorkflowEvent.js'
 import WorkflowExecution from '../models/WorkflowExecution.js'
 import { ApiError } from '../utils/ApiError.js'
 import { getPagination, paginationResult } from '../utils/pagination.js'
+import { calculateExecutionStatus, getStepStatuses, validateEventTransition, validateStepOrder } from './workflowMonitoringService.js'
 
 const terminalStatuses = ['succeeded', 'failed', 'stuck', 'incomplete']
 
@@ -28,6 +29,10 @@ export async function createExecution(workflowId) {
 export async function recordEvent(executionId, data) {
   const execution = await WorkflowExecution.findById(executionId)
   if (!execution) throw new ApiError(404, 'EXECUTION_NOT_FOUND', 'Execution was not found.')
+  if (data.eventId) {
+    const duplicate = await WorkflowEvent.findOne({ executionId, eventId: data.eventId })
+    if (duplicate) return { execution, event: duplicate, duplicate: true }
+  }
   if (terminalStatuses.includes(execution.executionStatus)) throw new ApiError(409, 'EXECUTION_FINISHED', 'Events cannot be added to a completed execution.')
   const workflow = await Workflow.findById(execution.workflowId)
   const step = workflow.steps.find((item) => item.stepId === data.stepId)
@@ -36,24 +41,32 @@ export async function recordEvent(executionId, data) {
   const timestamp = data.timestamp || new Date()
   if (timestamp.getTime() > Date.now() + 300000) throw new ApiError(400, 'INVALID_EVENT_TIME', 'Event timestamp cannot be more than five minutes in the future.')
   if (execution.lastEventAt && timestamp < execution.lastEventAt) throw new ApiError(400, 'EVENT_OUT_OF_ORDER', 'Event timestamp cannot precede the last recorded event.')
-  await WorkflowEvent.create({
-    executionId,
-    stepId: step.stepId,
-    stepName: step.stepName,
-    component: step.component,
-    status: data.status,
-    message: redactMessage(data.message),
-    timestamp,
-  })
+  const previousEvents = await WorkflowEvent.find({ executionId }).sort({ timestamp: 1 })
+  const currentStepStatus = getStepStatuses(workflow, previousEvents)[step.stepId]
+  validateEventTransition(currentStepStatus, data.status)
+  validateStepOrder(workflow, step.stepId, previousEvents)
 
-  const events = await WorkflowEvent.find({ executionId }).sort({ timestamp: 1 })
-  const latestByStep = new Map()
-  for (const event of events) latestByStep.set(event.stepId, event.status)
-  const hasFailed = [...latestByStep.values()].includes('failed')
-  const allFinished = workflow.steps.every((workflowStep) => ['succeeded', 'failed', 'skipped'].includes(latestByStep.get(workflowStep.stepId)))
-  const hasRequiredSkipped = workflow.steps.some((workflowStep) => workflowStep.isRequired && latestByStep.get(workflowStep.stepId) === 'skipped')
-  const status = hasFailed ? 'failed' : allFinished ? (hasRequiredSkipped ? 'incomplete' : 'succeeded') : 'running'
+  let event
+  try {
+    event = await WorkflowEvent.create({
+      executionId,
+      eventId: data.eventId,
+      stepId: step.stepId,
+      stepName: step.stepName,
+      component: step.component,
+      status: data.status,
+      message: redactMessage(data.message),
+      timestamp,
+    })
+  } catch (error) {
+    if (error.code !== 11000 || !data.eventId) throw error
+    const duplicate = await WorkflowEvent.findOne({ executionId, eventId: data.eventId })
+    if (duplicate) return { execution, event: duplicate, duplicate: true }
+    throw error
+  }
 
+  const events = [...previousEvents, event]
+  const status = calculateExecutionStatus(workflow, events)
   execution.executionStatus = status
   execution.startedAt ||= timestamp
   execution.lastEventAt = timestamp
@@ -61,15 +74,16 @@ export async function recordEvent(executionId, data) {
   await execution.save()
 
   if (status === 'failed' || status === 'incomplete') {
-    await Alert.create({
+    const alertType = status === 'failed' ? 'workflow_failed' : 'workflow_incomplete'
+    await Alert.updateOne({ executionId, alertType }, { $setOnInsert: {
       projectId: execution.projectId,
       executionId,
-      alertType: status === 'failed' ? 'workflow_failed' : 'workflow_incomplete',
+      alertType,
       severity: status === 'failed' ? 'critical' : 'warning',
       message: status === 'failed' ? 'A workflow step failed.' : 'A required workflow step was skipped.',
-    })
+    } }, { upsert: true })
   }
-  return { execution, event: events.at(-1) }
+  return { execution, event, duplicate: false }
 }
 
 export async function getExecution(executionId) {
@@ -79,7 +93,7 @@ export async function getExecution(executionId) {
     Workflow.findById(execution.workflowId),
     WorkflowEvent.find({ executionId }).sort({ timestamp: 1 }),
   ])
-  return { ...execution.toJSON(), workflow, events }
+  return { ...execution.toJSON(), workflow, events, stepStatuses: getStepStatuses(workflow, events) }
 }
 
 export async function listExecutions(projectId, query) {
@@ -105,13 +119,13 @@ export async function markStuckExecutions(projectId) {
     )
     if (result.modifiedCount) {
       marked += 1
-      await Alert.create({
+      await Alert.updateOne({ executionId: execution._id, alertType: 'workflow_stuck' }, { $setOnInsert: {
         projectId,
         executionId: execution._id,
         alertType: 'workflow_stuck',
         severity: 'warning',
         message: 'Workflow execution exceeded its configured timeout without a recent event.',
-      })
+      } }, { upsert: true })
     }
   }
   return marked

@@ -5,6 +5,7 @@ import * as configController from '../controllers/configController.js'
 import * as workflowController from '../controllers/workflowController.js'
 import * as executionController from '../controllers/executionController.js'
 import * as dashboardController from '../controllers/dashboardController.js'
+import * as investigationController from '../controllers/investigationController.js'
 import { asyncHandler } from '../utils/asyncHandler.js'
 import { alertParamsSchema, environmentParamsSchema, executionParamsSchema, projectParamsSchema, workflowParamsSchema, validate } from '../validators/commonSchemas.js'
 import { compareConfigSchema, createEnvironmentSchema, createProjectSchema, listProjectsQuerySchema, listQuerySchema, updateProjectSchema } from '../validators/projectValidators.js'
@@ -47,6 +48,8 @@ router.get('/executions/:executionId', executionId, wrap(executionController.get
 router.get('/projects/:projectId/executions', projectId, listQuery, wrap(executionController.listExecutions))
 
 router.get('/projects/:projectId/dashboard', projectId, wrap(dashboardController.getDashboard))
+router.post('/projects/:projectId/investigations/analyze', projectId, wrap(investigationController.analyzeProject))
+router.get('/projects/:projectId/investigations', projectId, listQuery, wrap(investigationController.listProject))
 router.get('/projects/:projectId/alerts', projectId, listQuery, wrap(dashboardController.listAlerts))
 router.patch('/alerts/:alertId/resolve', alertId, wrap(dashboardController.resolveAlert))
 
