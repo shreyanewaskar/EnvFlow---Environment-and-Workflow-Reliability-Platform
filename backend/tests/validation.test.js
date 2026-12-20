@@ -3,25 +3,35 @@ import app from '../src/app.js'
 import { sanitizeSnapshot } from '../src/services/configService.js'
 import Workflow from '../src/models/Workflow.js'
 import User from '../src/models/User.js'
+import { createEventSchema } from '../src/validators/workflowValidators.js'
 
 describe('API validation and safe configuration handling', () => {
-  it('returns a consistent error response for invalid MongoDB IDs', async () => {
+  it('requires a valid session before reaching protected project routes', async () => {
     const response = await request(app).get('/api/projects/not-an-object-id')
 
-    expect(response.status).toBe(400)
+    expect(response.status).toBe(401)
     expect(response.body.error).toEqual({
-      code: 'VALIDATION_ERROR',
-      message: 'Request validation failed.',
+      code: 'AUTHENTICATION_REQUIRED',
+      message: 'Sign in to access this resource.',
     })
   })
 
-  it('rejects invalid pagination input before querying the database', async () => {
+  it('requires authentication before accepting configuration uploads', async () => {
+    const response = await request(app)
+      .post('/api/environments/665000000000000000000020/config-snapshots')
+      .attach('file', Buffer.from('not an env file'), 'demo.exe')
+
+    expect(response.status).toBe(401)
+    expect(response.body.error.code).toBe('AUTHENTICATION_REQUIRED')
+  })
+
+  it('requires authentication before validating project list filters', async () => {
     const response = await request(app)
       .get('/api/projects')
       .query({ ownerId: '665000000000000000000001', page: '0' })
 
-    expect(response.status).toBe(400)
-    expect(response.body.error.code).toBe('VALIDATION_ERROR')
+    expect(response.status).toBe(401)
+    expect(response.body.error.code).toBe('AUTHENTICATION_REQUIRED')
   })
 
   it('keeps sensitive values out of the parsed snapshot metadata', () => {
@@ -34,7 +44,7 @@ describe('API validation and safe configuration handling', () => {
     expect(parsed).toEqual([
       { keyName: 'PAYMENT_API_KEY', isPresent: true, isSensitive: true },
       { keyName: 'LOG_LEVEL', isPresent: true, isSensitive: false, safeValue: 'info' },
-      { keyName: 'NODE_ENV', isPresent: true, isSensitive: false, safeValue: 'staging' },
+      { keyName: 'NODE_ENV', isPresent: true, isSensitive: false },
     ])
     expect(JSON.stringify(parsed)).not.toContain('sample-secret-value')
   })
@@ -62,5 +72,21 @@ describe('API validation and safe configuration handling', () => {
     })
 
     expect(user.toJSON()).not.toHaveProperty('passwordHash')
+  })
+
+  it('normalizes the documented event payload aliases to canonical workflow events', () => {
+    expect(createEventSchema.parse({
+      stepKey: 'authorize-payment',
+      eventType: 'completed',
+      occurredAt: '2026-01-01T00:00:00.000Z',
+      safeMessage: 'Payment authorized',
+      eventId: 'demo-event-1',
+    })).toEqual({
+      stepId: 'authorize-payment',
+      status: 'succeeded',
+      timestamp: new Date('2026-01-01T00:00:00.000Z'),
+      message: 'Payment authorized',
+      eventId: 'demo-event-1',
+    })
   })
 })

@@ -8,22 +8,29 @@ import ExecutionsPage from './pages/ExecutionsPage.jsx'
 import AlertsPage from './pages/AlertsPage.jsx'
 import SettingsPage from './pages/SettingsPage.jsx'
 import ProjectDetailPage from './pages/ProjectDetailPage.jsx'
+import LoginPage from './pages/LoginPage.jsx'
+import RegisterPage from './pages/RegisterPage.jsx'
+import ProtectedRoute from './components/ProtectedRoute.jsx'
+
+const protectedPage = (page) => <ProtectedRoute>{page}</ProtectedRoute>
 
 function App() {
   return (
     <BrowserRouter>
       <Routes>
-        <Route path="/" element={<DashboardPage />} />
+        <Route path="/login" element={sessionStorage.getItem('envflow.accessToken') ? <Navigate to="/" replace /> : <LoginPage />} />
+        <Route path="/register" element={sessionStorage.getItem('envflow.accessToken') ? <Navigate to="/" replace /> : <RegisterPage />} />
+        <Route path="/" element={protectedPage(<DashboardPage />)} />
         <Route path="/dashboard" element={<Navigate to="/" replace />} />
-        <Route path="/projects" element={<ProjectsPage />} />
-        <Route path="/projects/:projectId" element={<ProjectDetailPage />} />
-        <Route path="/environments" element={<EnvironmentAnalyzerPage />} />
-        <Route path="/workflows" element={<WorkflowsPage />} />
-        <Route path="/investigations" element={<InvestigationsPage />} />
-        <Route path="/executions" element={<ExecutionsPage />} />
-        <Route path="/alerts" element={<AlertsPage />} />
-        <Route path="/settings" element={<SettingsPage />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
+        <Route path="/projects" element={protectedPage(<ProjectsPage />)} />
+        <Route path="/projects/:projectId" element={protectedPage(<ProjectDetailPage />)} />
+        <Route path="/environments" element={protectedPage(<EnvironmentAnalyzerPage />)} />
+        <Route path="/workflows" element={protectedPage(<WorkflowsPage />)} />
+        <Route path="/investigations" element={protectedPage(<InvestigationsPage />)} />
+        <Route path="/executions" element={protectedPage(<ExecutionsPage />)} />
+        <Route path="/alerts" element={protectedPage(<AlertsPage />)} />
+        <Route path="/settings" element={protectedPage(<SettingsPage />)} />
+        <Route path="*" element={<Navigate to="/login" replace />} />
       </Routes>
     </BrowserRouter>
   )

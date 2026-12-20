@@ -1,11 +1,13 @@
 import 'dotenv/config'
 import app from './app.js'
 import { connectDatabase } from './config/database.js'
+import { assertAuthConfiguration } from './services/authService.js'
 
 const port = Number(process.env.PORT) || 5000
 
 async function startServer() {
   try {
+    assertAuthConfiguration()
     await connectDatabase(process.env.MONGODB_URI)
     app.listen(port, () => console.log(`EnvFlow API listening on port ${port}`))
   } catch {

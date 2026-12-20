@@ -10,24 +10,35 @@ export function componentMatchesConfigKey(component, keyName) {
   return componentTokens.length > 0 && componentTokens.some((token) => keyTokens.has(token))
 }
 
-export function findCorrelatedConfigurationDifferences({ failedEvent, comparison, sourceEnvironment, targetEnvironment, sourceSnapshot, targetSnapshot }) {
-  if (!failedEvent || failedEvent.status !== 'failed' || !failedEvent.component) return []
+export function findCorrelatedConfigurationDifferences({ failedEvent, executionStatus = 'failed', comparison, sourceEnvironment, targetEnvironment, sourceSnapshot, targetSnapshot }) {
+  const relevantEvent = executionStatus === 'failed'
+    ? failedEvent?.status === 'failed'
+    : executionStatus === 'stuck' && failedEvent?.status === 'running'
+  if (!relevantEvent || !failedEvent.component) return []
   if (!comparison || comparison.comparisonStatus !== 'completed') return []
 
-  const mismatchedKeys = new Set(comparison.mismatchedKeys || [])
+  const differences = [
+    ...(comparison.mismatchedKeys || []).map((keyName) => [keyName, 'mismatched']),
+    ...(comparison.missingKeys || []).map((keyName) => [keyName, 'missing']),
+    ...(comparison.extraKeys || []).map((keyName) => [keyName, 'extra']),
+  ]
   const sourceKeys = new Map((sourceSnapshot?.configurationKeys || []).map((key) => [key.keyName, key]))
   const targetKeys = new Map((targetSnapshot?.configurationKeys || []).map((key) => [key.keyName, key]))
 
-  return [...mismatchedKeys].flatMap((keyName) => {
+  return differences.flatMap(([keyName, differenceType]) => {
     const sourceKey = sourceKeys.get(keyName)
     const targetKey = targetKeys.get(keyName)
-    if (!sourceKey || !targetKey || sourceKey.isSensitive || targetKey.isSensitive) return []
-    if (sourceKey.safeValue === undefined || targetKey.safeValue === undefined || sourceKey.safeValue === targetKey.safeValue) return []
+    if (differenceType === 'mismatched') {
+      if (!sourceKey || !targetKey || sourceKey.isSensitive || targetKey.isSensitive) return []
+      if (sourceKey.safeValue === undefined || targetKey.safeValue === undefined || sourceKey.safeValue === targetKey.safeValue) return []
+    } else if (sourceKey?.isPresent === targetKey?.isPresent) {
+      return []
+    }
     if (!componentMatchesConfigKey(failedEvent.component, keyName)) return []
 
     const environmentNames = []
-    if (sourceKey.isPresent) environmentNames.push(sourceEnvironment.name)
-    if (targetKey.isPresent) environmentNames.push(targetEnvironment.name)
-    return [{ keyName, environmentNames }]
+    if (sourceKey?.isPresent) environmentNames.push(sourceEnvironment.name)
+    if (targetKey?.isPresent) environmentNames.push(targetEnvironment.name)
+    return [{ keyName, environmentNames, differenceType }]
   })
 }

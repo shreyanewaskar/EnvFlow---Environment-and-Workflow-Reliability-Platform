@@ -1,0 +1,34 @@
+{
+  "note": "Synthetic event sequences. Replace <executionId> with an execution created from place-order.workflow.json. API payloads accept canonical stepId/status/timestamp/message fields and the stepKey/eventType/occurredAt/safeMessage aliases.",
+  "scenarios": {
+    "happyPath": [
+      { "eventId": "happy-1", "stepId": "create-order", "status": "succeeded", "message": "Order accepted" },
+      { "eventId": "happy-2", "stepId": "authorize-payment", "status": "succeeded", "message": "Payment authorized" },
+      { "eventId": "happy-3", "stepId": "reserve-inventory", "status": "succeeded", "message": "Inventory reserved" },
+      { "eventId": "happy-4", "stepId": "create-shipment", "status": "succeeded", "message": "Shipment created" },
+      { "eventId": "happy-5", "stepId": "confirm-order", "status": "succeeded", "message": "Order confirmed" }
+    ],
+    "paymentFailure": [
+      { "eventId": "payment-fail-1", "stepId": "create-order", "status": "succeeded", "message": "Order accepted" },
+      { "eventId": "payment-fail-2", "stepId": "authorize-payment", "status": "failed", "message": "Payment authorization failed" }
+    ],
+    "inventoryStuck": [
+      { "eventId": "inventory-stuck-1", "stepId": "create-order", "status": "succeeded", "message": "Order accepted" },
+      { "eventId": "inventory-stuck-2", "stepId": "authorize-payment", "status": "succeeded", "message": "Payment authorized" },
+      { "eventId": "inventory-stuck-3", "stepId": "reserve-inventory", "status": "running", "message": "Waiting for inventory service" }
+    ],
+    "shippingFailureNoConfigLead": [
+      { "eventId": "shipping-fail-1", "stepId": "create-order", "status": "succeeded", "message": "Order accepted" },
+      { "eventId": "shipping-fail-2", "stepId": "authorize-payment", "status": "succeeded", "message": "Payment authorized" },
+      { "eventId": "shipping-fail-3", "stepId": "reserve-inventory", "status": "succeeded", "message": "Inventory reserved" },
+      { "eventId": "shipping-fail-4", "stepId": "create-shipment", "status": "failed", "message": "Carrier booking failed" }
+    ]
+  },
+  "edgeCases": {
+    "unknownStep": { "stepId": "not-in-workflow", "status": "running" },
+    "duplicateEvent": "Resubmit the same eventId for the same execution; the API should return the original event without inserting another.",
+    "emptyConfig": "Upload a zero-byte .env file and expect HTTP 400 EMPTY_CONFIG_FILE.",
+    "duplicateConfigKey": "Upload two entries with the same key and expect HTTP 400 INVALID_CONFIG_FILE.",
+    "executableUpload": "Upload a file named demo.exe and expect HTTP 400 INVALID_UPLOAD."
+  }
+}

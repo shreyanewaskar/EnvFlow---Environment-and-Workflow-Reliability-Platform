@@ -36,7 +36,7 @@ describe('Projects page', () => {
     fireEvent.change(screen.getByLabelText(/Description/), { target: { value: 'Background jobs' } })
     fireEvent.click(screen.getByRole('button', { name: 'Create project' }))
 
-    await waitFor(() => expect(createProject).toHaveBeenCalledWith({ name: 'Worker service', description: 'Background jobs', ownerId }))
+    await waitFor(() => expect(createProject).toHaveBeenCalledWith({ name: 'Worker service', description: 'Background jobs' }))
     await waitFor(() => expect(listProjects).toHaveBeenCalledTimes(2))
   })
 })

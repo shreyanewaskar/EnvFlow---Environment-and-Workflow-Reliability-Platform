@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Link, useLocation } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { clearSession } from '../services/session.js'
 
 const navigation = [
   ['Dashboard', 'grid', '/', true],
@@ -30,6 +31,7 @@ export function Glyph({ name, className = 'h-5 w-5' }) {
 }
 
 function Sidebar({ close, pathname }) {
+  const displayName = localStorage.getItem('envflow.displayName') || 'EnvFlow member'
   return (
     <aside className="fixed inset-y-0 left-0 z-30 flex w-[248px] flex-col border-r border-white/5 bg-[#101b2d] px-4 py-6">
       <div className="flex items-center gap-3 px-2 py-1">
@@ -52,7 +54,7 @@ function Sidebar({ close, pathname }) {
         </div>
         <div className="flex items-center gap-3 border-t border-white/10 px-2 pt-4">
           <div className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-700 text-xs font-semibold text-slate-200">EF</div>
-          <div className="min-w-0 flex-1"><p className="truncate text-xs font-medium text-slate-200">Workspace member</p><p className="mt-0.5 text-[10px] text-slate-500">Local session</p></div>
+          <div className="min-w-0 flex-1"><p className="truncate text-xs font-medium text-slate-200">{displayName}</p><p className="mt-0.5 text-[10px] text-slate-500">Signed in</p></div>
           <Glyph name="chevron" className="h-4 w-4 text-slate-600" />
         </div>
       </div>
@@ -63,6 +65,17 @@ function Sidebar({ close, pathname }) {
 export default function AppShell({ children }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const { pathname } = useLocation()
+  const navigate = useNavigate()
+
+  async function signOut() {
+    try { await (await import('../services/authApi.js')).logoutAccount() }
+    catch { /* Local credentials are always cleared, even if the API is unreachable. */ }
+    finally {
+      clearSession()
+      navigate('/login', { replace: true })
+    }
+  }
+
   return (
     <div className="min-h-screen bg-[#f5f7fb] text-slate-900">
       <div className={`fixed inset-y-0 left-0 z-30 transition-transform duration-200 lg:translate-x-0 ${menuOpen ? 'translate-x-0' : '-translate-x-full'}`}><Sidebar close={() => setMenuOpen(false)} pathname={pathname} /></div>
@@ -74,7 +87,7 @@ export default function AppShell({ children }) {
             <div className="hidden items-center gap-2 text-xs text-slate-400 sm:flex"><span>Workspace</span><Glyph name="chevron" className="h-3 w-3" /><span className="font-medium text-slate-700">Overview</span></div>
             <span className="text-sm font-semibold text-slate-800 sm:hidden">EnvFlow</span>
           </div>
-          <div className="flex items-center gap-3"><div className="hidden items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-[11px] font-medium text-emerald-700 sm:flex"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />API workspace</div><div className="flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-slate-100 text-[10px] font-semibold text-slate-600">EF</div></div>
+          <div className="flex items-center gap-3"><div className="hidden items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-[11px] font-medium text-emerald-700 sm:flex"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />API workspace</div><button type="button" onClick={signOut} className="rounded-lg border border-slate-200 px-3 py-2 text-[11px] font-semibold text-slate-600 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700">Sign out</button><div className="flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-slate-100 text-[10px] font-semibold text-slate-600" aria-hidden="true">EF</div></div>
         </header>
         <main className="mx-auto w-full max-w-[1500px] px-4 py-7 sm:px-7 sm:py-9 lg:px-9">{children}</main>
       </div>

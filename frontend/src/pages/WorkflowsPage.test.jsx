@@ -41,4 +41,23 @@ describe('Workflows page', () => {
 
     await waitFor(() => expect(createWorkflow).toHaveBeenCalledWith(projectId, expect.objectContaining({ name: 'Deploy pipeline', timeoutMinutes: 60, steps: [expect.objectContaining({ stepId: 'build', sequence: 1 })] })))
   })
+
+  it('lets users add, edit, reorder, and remove workflow steps', async () => {
+    createWorkflow.mockResolvedValue({ name: 'Order flow', version: 1 })
+    render(<MemoryRouter><WorkflowsPage /></MemoryRouter>)
+    fireEvent.click(await screen.findByRole('button', { name: /New workflow/ }))
+    fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: 'Order flow' } })
+    fireEvent.click(screen.getByRole('button', { name: '+ Add step' }))
+    fireEvent.change(screen.getAllByLabelText('Step name')[1], { target: { value: 'Payment processed' } })
+    fireEvent.change(screen.getAllByLabelText('Component / service')[1], { target: { value: 'Payments' } })
+    fireEvent.change(screen.getAllByLabelText('Step ID')[1], { target: { value: 'payment' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Move step 2 up' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Remove step 2' }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Create workflow' }))
+
+    await waitFor(() => expect(createWorkflow).toHaveBeenCalledWith(projectId, expect.objectContaining({
+      name: 'Order flow',
+      steps: [expect.objectContaining({ stepId: 'payment', stepName: 'Payment processed', component: 'Payments', sequence: 1 })],
+    })))
+  })
 })

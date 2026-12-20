@@ -12,15 +12,15 @@ import WorkflowExecution from '../models/WorkflowExecution.js'
 import { ApiError } from '../utils/ApiError.js'
 import { getPagination, paginationResult } from '../utils/pagination.js'
 
-export async function createProject(data) {
-  if (!await User.exists({ _id: data.ownerId })) throw new ApiError(404, 'OWNER_NOT_FOUND', 'Project owner was not found.')
-  const project = await Project.create(data)
+export async function createProject(data, ownerId) {
+  if (!await User.exists({ _id: ownerId })) throw new ApiError(404, 'OWNER_NOT_FOUND', 'Project owner was not found.')
+  const project = await Project.create({ ...data, ownerId })
   return project
 }
 
-export async function listProjects(query) {
+export async function listProjects(query, ownerId) {
   const { page, limit, skip } = getPagination(query)
-  const filter = { ownerId: query.ownerId }
+  const filter = { ownerId }
   const [data, total] = await Promise.all([
     Project.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit),
     Project.countDocuments(filter),

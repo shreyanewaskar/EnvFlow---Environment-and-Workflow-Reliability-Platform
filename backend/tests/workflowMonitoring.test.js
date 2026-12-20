@@ -79,6 +79,15 @@ describe('execution event processing', () => {
     expect(WorkflowEvent.create).not.toHaveBeenCalled()
   })
 
+  it('rejects events that reference a step outside the workflow version', async () => {
+    WorkflowExecution.findById.mockResolvedValue({ _id: 'exec-unknown', workflowId: 'wf-unknown', executionStatus: 'queued' })
+    Workflow.findById.mockResolvedValue({ steps: [{ stepId: 'known-step' }] })
+
+    await expect(recordEvent('exec-unknown', { stepId: 'unknown-step', status: 'running' }))
+      .rejects.toMatchObject({ statusCode: 400, code: 'UNKNOWN_WORKFLOW_STEP' })
+    expect(WorkflowEvent.create).not.toHaveBeenCalled()
+  })
+
   it('marks timed-out executions stuck and creates an idempotent alert', async () => {
     const execution = { _id: 'exec-2', workflowId: 'wf-1', lastEventAt: new Date(0), startedAt: new Date(0) }
     WorkflowExecution.find.mockResolvedValue([execution])

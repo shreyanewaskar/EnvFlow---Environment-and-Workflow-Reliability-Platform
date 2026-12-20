@@ -56,7 +56,7 @@ export default function ProjectsPage() {
     setError('')
     try {
       if (modal.project) await updateProject(modal.project._id, values)
-      else await createProject({ ...values, ownerId })
+      else await createProject(values)
       setModal(null)
       await load(ownerId)
     } catch (saveError) { setError(getError(saveError)) }

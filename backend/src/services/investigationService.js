@@ -21,14 +21,14 @@ function buildSuggestion(component, environmentName, keyName) {
 export async function analyzeProjectCorrelations(projectId) {
   if (!await Project.exists({ _id: projectId })) throw new ApiError(404, 'PROJECT_NOT_FOUND', 'Project was not found.')
 
-  const failedExecutions = await WorkflowExecution.find({ projectId, executionStatus: 'failed' }).sort({ createdAt: -1 })
+  const failedExecutions = await WorkflowExecution.find({ projectId, executionStatus: { $in: ['failed', 'stuck'] } }).sort({ createdAt: -1 })
   let createdCount = 0
   let matchingCount = 0
 
   for (const execution of failedExecutions) {
     const [workflow, events] = await Promise.all([
       Workflow.findOne({ _id: execution.workflowId, projectId, version: execution.workflowVersion }),
-      WorkflowEvent.find({ executionId: execution._id, status: 'failed' }).sort({ timestamp: 1 }),
+      WorkflowEvent.find({ executionId: execution._id, status: execution.executionStatus === 'stuck' ? 'running' : 'failed' }).sort({ timestamp: 1 }),
     ])
     if (!workflow || events.length === 0) continue
 
@@ -48,6 +48,7 @@ export async function analyzeProjectCorrelations(projectId) {
 
         const findings = findCorrelatedConfigurationDifferences({
           failedEvent: event,
+          executionStatus: execution.executionStatus,
           comparison,
           sourceEnvironment,
           targetEnvironment,
@@ -75,12 +76,14 @@ export async function analyzeProjectCorrelations(projectId) {
               suspectedComponent: step.component,
               configurationKeyName: finding.keyName,
               environmentNames: finding.environmentNames,
-              possibleIssue: `Possible correlation: ${finding.keyName} differs between compared environments while the ${step.component} workflow step failed.`,
+              possibleIssue: `Possible correlation: ${finding.keyName} has a ${finding.differenceType} configuration difference relevant to the ${execution.executionStatus === 'stuck' ? 'stalled' : 'failed'} ${step.component} workflow step.`,
               suggestedInvestigation: buildSuggestion(step.component, environmentName, finding.keyName),
               confidenceLevel: 'low',
-              explanation: `The failed workflow event identifies component "${step.component}". The key "${finding.keyName}" explicitly matches that component name and is listed as mismatched in this completed comparison. The stored source and target snapshots also contain different approved, non-sensitive values for this key. This is a possible correlation only; it does not establish that the configuration difference caused the failure.`,
+              explanation: finding.differenceType === 'mismatched'
+                ? `The ${execution.executionStatus === 'stuck' ? 'stalled' : 'failed'} workflow event identifies component "${step.component}". The key "${finding.keyName}" explicitly matches that component name and has different approved, non-sensitive values in this completed comparison. This is a possible correlation only; it does not establish that the configuration difference caused the workflow issue.`
+                : `The ${execution.executionStatus === 'stuck' ? 'stalled' : 'failed'} workflow event identifies component "${step.component}". The key "${finding.keyName}" explicitly matches that component name and is present in only one compared environment. Only key presence is considered; no configuration value is included. This is a possible correlation only; it does not establish that the configuration difference caused the workflow issue.`,
               evidence: {
-                executionStatus: 'failed',
+                executionStatus: execution.executionStatus,
                 eventId: event._id,
                 eventTimestamp: event.timestamp,
                 workflowStepComponent: step.component,
@@ -89,7 +92,7 @@ export async function analyzeProjectCorrelations(projectId) {
                 targetEnvironmentId: targetEnvironment._id,
                 sourceSnapshotId: sourceSnapshot._id,
                 targetSnapshotId: targetSnapshot._id,
-                differenceType: 'mismatched',
+                differenceType: finding.differenceType,
               },
             },
           }, { upsert: true })

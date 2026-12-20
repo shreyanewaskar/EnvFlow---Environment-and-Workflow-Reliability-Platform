@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { parseEnvFile } from '../src/services/configParserService.js'
 import { redactConfigurationEntries } from '../src/services/configRedactionService.js'
 import { compareConfigurationKeys } from '../src/services/configComparisonService.js'
@@ -10,15 +12,20 @@ function analyze(text) {
 
 describe('configuration parser', () => {
   it('parses KEY=VALUE entries, comments, exports, and quoted values', () => {
-    const parsed = analyze('# comment\nexport PORT=5000\nNODE_ENV="staging"\nPAYMENT_API_URL=https://staging.example.test')
+    const parsed = analyze('# comment\nexport PORT=5000\nNODE_ENV="staging"\nPAYMENT_API_VERSION=v2')
 
-    expect(parsed.map(({ keyName }) => keyName)).toEqual(['PORT', 'NODE_ENV', 'PAYMENT_API_URL'])
-    expect(parsed.find(({ keyName }) => keyName === 'PORT')).toMatchObject({ safeValue: '5000', isSensitive: false })
-    expect(parsed.find(({ keyName }) => keyName === 'NODE_ENV')).toMatchObject({ safeValue: 'staging' })
-    expect(parsed.find(({ keyName }) => keyName === 'PAYMENT_API_URL')).toMatchObject({
-      safeValue: 'https://staging.example.test',
+    expect(parsed.map(({ keyName }) => keyName)).toEqual(['PORT', 'NODE_ENV', 'PAYMENT_API_VERSION'])
+    expect(parsed.find(({ keyName }) => keyName === 'PORT')).toEqual({ keyName: 'PORT', isPresent: true, isSensitive: false })
+    expect(parsed.find(({ keyName }) => keyName === 'NODE_ENV')).toEqual({ keyName: 'NODE_ENV', isPresent: true, isSensitive: false })
+    expect(parsed.find(({ keyName }) => keyName === 'PAYMENT_API_VERSION')).toMatchObject({
+      safeValue: 'v2',
       isSensitive: false,
     })
+  })
+
+  it('rejects duplicate keys without returning the uploaded value', () => {
+    expect(() => analyze('DB_PASSWORD=synthetic-secret\nDB_PASSWORD=another-secret'))
+      .toThrow('Configuration file contains duplicate keys.')
   })
 
   it('rejects malformed entries without reflecting input text in errors', () => {
@@ -114,12 +121,13 @@ describe('configuration comparisons', () => {
 
   it('reports matching and mismatched values only for approved non-sensitive keys', () => {
     const result = compareConfigurationKeys(
-      analyze('PORT=5000\nNODE_ENV=development\nPAYMENT_API_URL=https://dev.example.test'),
-      analyze('PORT=5000\nNODE_ENV=production\nPAYMENT_API_URL=https://prod.example.test'),
+      analyze('PORT=5000\nNODE_ENV=development\nLOG_LEVEL=debug\nPAYMENT_API_VERSION=v1'),
+      analyze('PORT=9000\nNODE_ENV=production\nLOG_LEVEL=debug\nPAYMENT_API_VERSION=v2'),
     )
 
-    expect(result.matchingKeys).toEqual(['PORT'])
-    expect(result.mismatchedKeys).toEqual(['NODE_ENV', 'PAYMENT_API_URL'])
+    expect(result.matchingKeys).toEqual(['LOG_LEVEL'])
+    expect(result.mismatchedKeys).toEqual(['PAYMENT_API_VERSION'])
+    expect(result.uncomparedKeys).toEqual(['PORT', 'NODE_ENV'])
   })
 
   it('reports sensitive keys present in both environments without comparing values', () => {
@@ -137,5 +145,27 @@ describe('configuration comparisons', () => {
       uncomparedSensitiveKeys: ['DATABASE_PASSWORD'],
     })
     expect(JSON.stringify(result)).not.toMatch(/first-secret|second-secret/)
+  })
+})
+
+describe('synthetic demo configuration fixtures', () => {
+  it('produces the seven expected Development-to-Production findings without retaining secrets', () => {
+    const seedDirectory = fileURLToPath(new URL('../seed/', import.meta.url))
+    const readFixture = (name) => analyze(readFileSync(`${seedDirectory}${name}`, 'utf8'))
+    const development = readFixture('dev.env')
+    const production = readFixture('production.env')
+    const result = compareConfigurationKeys(development, production)
+
+    expect(result.mismatchedKeys).toEqual([
+      'LOG_LEVEL',
+      'PAYMENT_API_VERSION',
+      'PAYMENT_TIMEOUT_MS',
+      'FEATURE_NEW_CHECKOUT',
+    ])
+    expect(result.missingKeys).toEqual(['INVENTORY_SYNC_ENABLED', 'DB_PASSWORD'])
+    expect(result.extraKeys).toEqual(['PAYMENT_WEBHOOK_SECRET'])
+    expect(result.uncomparedKeys).toEqual(['NODE_ENV', 'PORT', 'INVENTORY_SERVICE_URL'])
+    expect(JSON.stringify(result)).not.toMatch(/DEMO_ONLY|password_2026|webhook_secret_2026/i)
+    expect(JSON.stringify([...development, ...production])).not.toMatch(/DEMO_ONLY|password_2026|webhook_secret_2026/i)
   })
 })

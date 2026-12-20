@@ -1,0 +1,12 @@
+{
+  "name": "Place Order",
+  "description": "Synthetic five-step order workflow for EnvFlow demos.",
+  "timeoutMinutes": 1,
+  "steps": [
+    { "stepId": "create-order", "stepName": "Create order", "component": "orders", "sequence": 1, "expectedDuration": 5, "isRequired": true },
+    { "stepId": "authorize-payment", "stepName": "Authorize payment", "component": "payment", "sequence": 2, "expectedDuration": 10, "isRequired": true },
+    { "stepId": "reserve-inventory", "stepName": "Reserve inventory", "component": "inventory", "sequence": 3, "expectedDuration": 10, "isRequired": true },
+    { "stepId": "create-shipment", "stepName": "Create shipment", "component": "shipping", "sequence": 4, "expectedDuration": 15, "isRequired": true },
+    { "stepId": "confirm-order", "stepName": "Confirm order", "component": "orders", "sequence": 5, "expectedDuration": 5, "isRequired": true }
+  ]
+}

@@ -26,10 +26,30 @@ export const workflowListQuerySchema = paginationSchema.extend({
   latestOnly: z.preprocess((value) => value === 'false' ? false : value === 'true' ? true : value, z.boolean().default(true)),
 })
 
-export const createEventSchema = z.object({
+const eventStatusAliases = {
+  started: 'running',
+  in_progress: 'running',
+  completed: 'succeeded',
+  success: 'succeeded',
+  failure: 'failed',
+  error: 'failed',
+}
+
+export const createEventSchema = z.preprocess((input) => {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return input
+  const { stepKey, eventType, occurredAt, safeMessage, ...canonical } = input
+  const eventStatus = eventType ? eventStatusAliases[eventType] || eventType : undefined
+  return {
+    ...canonical,
+    stepId: canonical.stepId ?? stepKey,
+    status: canonical.status ?? eventStatus,
+    timestamp: canonical.timestamp ?? occurredAt,
+    message: canonical.message ?? safeMessage,
+  }
+}, z.object({
   eventId: z.string().trim().min(1).max(128).optional(),
   stepId: z.string().trim().min(1).max(100),
   status: z.enum(['pending', 'running', 'succeeded', 'failed', 'skipped']),
   message: z.string().trim().max(1000).optional().default(''),
   timestamp: z.coerce.date().optional(),
-}).strict()
+}).strict())

@@ -3,7 +3,7 @@ import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts'
 import AppShell, { Glyph } from '../components/AppShell.jsx'
 import MetricCard from '../components/MetricCard.jsx'
 import StatusBadge from '../components/StatusBadge.jsx'
-import { fetchProjectDashboard, fetchProjects } from '../services/dashboardApi.js'
+import { fetchProjectDashboard, fetchProjects, fetchWorkspaceEnvironmentCount } from '../services/dashboardApi.js'
 
 const chartColors = { succeeded: '#10b981', failed: '#f43f5e', stuck: '#f59e0b', incomplete: '#f97316', running: '#3b82f6', queued: '#cbd5e1' }
 
@@ -117,12 +117,12 @@ function MetricIcon({ type }) {
   return <Glyph name={name} />
 }
 
-function ProjectDashboard({ project, dashboard, projects, projectCount, onSelectProject, onRefresh, refreshing }) {
+function ProjectDashboard({ project, dashboard, projects, projectCount, environmentCount, onSelectProject, onRefresh, refreshing }) {
   const counts = dashboard.statistics?.executionCounts || {}
   const configurationIssueCount = useMemo(() => (dashboard.configurationIssues || []).reduce((total, comparison) => total + (comparison.missingKeys?.length || 0) + (comparison.extraKeys?.length || 0) + (comparison.mismatchedKeys?.length || 0), 0), [dashboard.configurationIssues])
   const metrics = [
     { label: 'Total projects', value: projectCount, note: 'In this owner workspace', type: 'projects', tone: 'indigo' },
-    { label: 'Environments', value: dashboard.statistics?.environmentCount ?? 0, note: 'Configured for this project', type: 'environments', tone: 'cyan' },
+    { label: 'Total environments', value: environmentCount, note: 'Across this owner workspace', type: 'environments', tone: 'cyan' },
     { label: 'Config findings', value: configurationIssueCount, note: 'Across recent comparisons', type: 'config', tone: 'amber' },
     { label: 'Failed executions', value: counts.failed || 0, note: 'Require investigation', type: 'failed', tone: 'rose' },
     { label: 'Stuck workflows', value: counts.stuck || 0, note: 'No recent step progress', type: 'stuck', tone: 'violet' },
@@ -144,6 +144,7 @@ export default function DashboardPage() {
   const [ownerId, setOwnerId] = useState(() => localStorage.getItem('envflow.ownerId') || '')
   const [projects, setProjects] = useState([])
   const [projectCount, setProjectCount] = useState(0)
+  const [environmentCount, setEnvironmentCount] = useState(0)
   const [project, setProject] = useState(null)
   const [dashboard, setDashboard] = useState(null)
   const [loading, setLoading] = useState(false)
@@ -160,6 +161,8 @@ export default function DashboardPage() {
       const total = projectResponse.pagination?.total ?? nextProjects.length
       setProjects(nextProjects)
       setProjectCount(total)
+      const workspaceEnvironmentCount = await fetchWorkspaceEnvironmentCount(nextProjects.map((item) => item._id))
+      setEnvironmentCount(workspaceEnvironmentCount)
       localStorage.setItem('envflow.ownerId', nextOwnerId)
       setOwnerId(nextOwnerId)
       setConfigured(true)
@@ -214,7 +217,7 @@ export default function DashboardPage() {
     <AppShell>
       {!configured ? <div className="mx-auto max-w-4xl"><div className="mb-7"><p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-cyan-700">Reliability overview</p><h1 className="text-[28px] font-semibold tracking-tight text-slate-900">Your systems, at a glance</h1><p className="mt-2 text-sm text-slate-500">Understand the environment. Track the workflow. Find the failure.</p></div><ProjectSetup onLoad={loadWorkspace} initialOwnerId={ownerId} error={error} loading={loading} /></div>
         : loading && !dashboard ? <LoadingCards />
-          : project && dashboard ? <>{error && <div role="alert" className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700">{error}</div>}<ProjectDashboard project={project} dashboard={dashboard} projects={projects} projectCount={projectCount} onSelectProject={selectProject} onRefresh={refreshDashboard} refreshing={refreshing} /></>
+          : project && dashboard ? <>{error && <div role="alert" className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700">{error}</div>}<ProjectDashboard project={project} dashboard={dashboard} projects={projects} projectCount={projectCount} environmentCount={environmentCount} onSelectProject={selectProject} onRefresh={refreshDashboard} refreshing={refreshing} /></>
             : <div className="mx-auto max-w-4xl"><div className="mb-7"><p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-cyan-700">Reliability overview</p><h1 className="text-[28px] font-semibold tracking-tight text-slate-900">Your systems, at a glance</h1><p className="mt-2 text-sm text-slate-500">Understand the environment. Track the workflow. Find the failure.</p></div><ProjectSetup onLoad={loadWorkspace} initialOwnerId={ownerId} error={error} loading={loading} /></div>}
     </AppShell>
   )

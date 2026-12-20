@@ -16,7 +16,7 @@ const investigationSchema = new mongoose.Schema({
   confidenceLevel: { type: String, enum: ['low', 'medium', 'high'], required: true },
   explanation: { type: String, required: true, trim: true, maxlength: 2000 },
   evidence: {
-    executionStatus: { type: String, required: true, enum: ['failed'] },
+    executionStatus: { type: String, required: true, enum: ['failed', 'stuck'] },
     eventId: { type: mongoose.Schema.Types.ObjectId, ref: 'WorkflowEvent', required: true },
     eventTimestamp: { type: Date, required: true },
     workflowStepComponent: { type: String, required: true, trim: true, maxlength: 120 },
@@ -25,7 +25,7 @@ const investigationSchema = new mongoose.Schema({
     targetEnvironmentId: { type: mongoose.Schema.Types.ObjectId, ref: 'Environment', required: true },
     sourceSnapshotId: { type: mongoose.Schema.Types.ObjectId, ref: 'ConfigSnapshot', required: true },
     targetSnapshotId: { type: mongoose.Schema.Types.ObjectId, ref: 'ConfigSnapshot', required: true },
-    differenceType: { type: String, enum: ['mismatched'], required: true },
+    differenceType: { type: String, enum: ['mismatched', 'missing', 'extra'], required: true },
   },
 }, { timestamps: { createdAt: true, updatedAt: false }, strict: 'throw' })
 

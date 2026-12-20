@@ -3,31 +3,69 @@ import AppShell, { Glyph } from '../components/AppShell.jsx'
 import StatusBadge from '../components/StatusBadge.jsx'
 import { createWorkflow, deleteWorkflow, listWorkflowProjects, listWorkflows, startExecution, updateWorkflow } from '../services/workflowApi.js'
 
-const defaultSteps = JSON.stringify([{ stepId: 'build', stepName: 'Build application', component: 'Build', sequence: 1, expectedDuration: 10, isRequired: true }], null, 2)
+const defaultSteps = [{ stepId: 'build', stepName: 'Build application', component: 'Build', expectedDuration: 10, isRequired: true }]
 const getError = (error) => error.response?.data?.error?.message || 'Workflow request failed. Check your API connection and try again.'
 
 function WorkflowForm({ workflow, busy, onCancel, onSubmit }) {
   const [name, setName] = useState(workflow?.name || '')
   const [description, setDescription] = useState(workflow?.description || '')
   const [timeoutMinutes, setTimeoutMinutes] = useState(workflow?.timeoutMinutes || 60)
-  const [stepsText, setStepsText] = useState(workflow ? JSON.stringify(workflow.steps, null, 2) : defaultSteps)
+  const [steps, setSteps] = useState(() => (workflow?.steps || defaultSteps).map((step, index) => ({ ...step, sequence: index + 1 })))
   const [validationError, setValidationError] = useState('')
+
+  function updateStep(index, field, value) {
+    setSteps((current) => current.map((step, stepIndex) => stepIndex === index ? { ...step, [field]: value } : step))
+  }
+
+  function moveStep(index, offset) {
+    const destination = index + offset
+    if (destination < 0 || destination >= steps.length) return
+    setSteps((current) => {
+      const reordered = [...current]
+      ;[reordered[index], reordered[destination]] = [reordered[destination], reordered[index]]
+      return reordered.map((step, stepIndex) => ({ ...step, sequence: stepIndex + 1 }))
+    })
+  }
 
   function submit(event) {
     event.preventDefault()
-    try {
-      const steps = JSON.parse(stepsText)
-      if (!Array.isArray(steps) || steps.length === 0) throw new Error('Provide at least one step as a JSON array.')
-      setValidationError('')
-      onSubmit({ name: name.trim(), description: description.trim(), timeoutMinutes: Number(timeoutMinutes), steps })
-    } catch (error) { setValidationError(error.message || 'Steps must be valid JSON.') }
+    if (steps.length === 0) {
+      setValidationError('Add at least one workflow step.')
+      return
+    }
+    const normalizedSteps = steps.map((step, index) => ({
+      ...step,
+      stepId: step.stepId.trim(),
+      stepName: step.stepName.trim(),
+      component: step.component.trim(),
+      sequence: index + 1,
+      expectedDuration: Number(step.expectedDuration),
+    }))
+    if (normalizedSteps.some((step) => !step.stepId || !step.stepName || !step.component || !Number.isFinite(step.expectedDuration) || step.expectedDuration < 1)) {
+      setValidationError('Each step needs an ID, name, component, and expected duration of at least one minute.')
+      return
+    }
+    if (new Set(normalizedSteps.map((step) => step.stepId)).size !== normalizedSteps.length) {
+      setValidationError('Step IDs must be unique.')
+      return
+    }
+    setValidationError('')
+    onSubmit({ name: name.trim(), description: description.trim(), timeoutMinutes: Number(timeoutMinutes), steps: normalizedSteps })
   }
 
   return (
     <form onSubmit={submit} className="space-y-4">
       <div className="grid gap-4 sm:grid-cols-2"><div><label htmlFor="workflow-name" className="mb-1.5 block text-xs font-medium text-slate-700">Workflow name</label><input id="workflow-name" required maxLength={160} value={name} onChange={(event) => setName(event.target.value)} className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-cyan-500" /></div><div><label htmlFor="workflow-timeout" className="mb-1.5 block text-xs font-medium text-slate-700">Timeout (minutes)</label><input id="workflow-timeout" type="number" min="1" max="10080" required value={timeoutMinutes} onChange={(event) => setTimeoutMinutes(event.target.value)} className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-cyan-500" /></div></div>
       <div><label htmlFor="workflow-description" className="mb-1.5 block text-xs font-medium text-slate-700">Description</label><textarea id="workflow-description" rows={2} maxLength={2000} value={description} onChange={(event) => setDescription(event.target.value)} className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-cyan-500" /></div>
-      <div><label htmlFor="workflow-steps" className="mb-1.5 block text-xs font-medium text-slate-700">Workflow steps <span className="font-normal text-slate-400">(JSON)</span></label><textarea id="workflow-steps" required rows={10} value={stepsText} onChange={(event) => setStepsText(event.target.value)} className="w-full rounded-xl border border-slate-200 bg-slate-950 px-3 py-3 font-mono text-xs leading-5 text-emerald-100 outline-none focus:ring-4 focus:ring-cyan-500/10" /><p className="mt-1 text-[10px] text-slate-400">Each step needs stepId, stepName, component, sequence, and expectedDuration (minutes). isRequired defaults to true.</p></div>
+      <section aria-label="Workflow steps">
+        <div className="mb-2 flex items-center justify-between"><div><h3 className="text-xs font-medium text-slate-700">Workflow steps</h3><p className="mt-1 text-[10px] text-slate-400">Arrange steps in execution order; duration is in minutes.</p></div><button type="button" disabled={steps.length >= 100} onClick={() => setSteps((current) => [...current, { stepId: `step-${current.length + 1}`, stepName: '', component: '', expectedDuration: 5, isRequired: true, sequence: current.length + 1 }])} className="rounded-lg border border-slate-200 px-3 py-2 text-[10px] font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50">+ Add step</button></div>
+        <div className="max-h-72 space-y-3 overflow-y-auto pr-1">
+          {steps.map((step, index) => <fieldset key={`${index}-${step.stepId}`} className="rounded-xl border border-slate-200 p-3"><legend className="px-1 text-[10px] font-semibold text-slate-500">Step {index + 1}</legend>
+            <div className="grid gap-3 sm:grid-cols-2"><div><label htmlFor={`step-name-${index}`} className="mb-1 block text-[10px] font-medium text-slate-600">Step name</label><input id={`step-name-${index}`} required maxLength={160} value={step.stepName} onChange={(event) => updateStep(index, 'stepName', event.target.value)} placeholder="Payment processed" className="w-full rounded-lg border border-slate-200 px-2.5 py-2 text-xs outline-none focus:border-cyan-500" /></div><div><label htmlFor={`step-component-${index}`} className="mb-1 block text-[10px] font-medium text-slate-600">Component / service</label><input id={`step-component-${index}`} required maxLength={120} value={step.component} onChange={(event) => updateStep(index, 'component', event.target.value)} placeholder="Payments" className="w-full rounded-lg border border-slate-200 px-2.5 py-2 text-xs outline-none focus:border-cyan-500" /></div><div><label htmlFor={`step-id-${index}`} className="mb-1 block text-[10px] font-medium text-slate-600">Step ID</label><input id={`step-id-${index}`} required maxLength={100} value={step.stepId} onChange={(event) => updateStep(index, 'stepId', event.target.value)} className="w-full rounded-lg border border-slate-200 px-2.5 py-2 font-mono text-xs outline-none focus:border-cyan-500" /></div><div><label htmlFor={`step-duration-${index}`} className="mb-1 block text-[10px] font-medium text-slate-600">Expected duration (minutes)</label><input id={`step-duration-${index}`} type="number" min="1" max="10080" required value={step.expectedDuration} onChange={(event) => updateStep(index, 'expectedDuration', event.target.value)} className="w-full rounded-lg border border-slate-200 px-2.5 py-2 text-xs outline-none focus:border-cyan-500" /></div></div>
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2"><label className="flex items-center gap-2 text-[10px] text-slate-600"><input type="checkbox" checked={step.isRequired !== false} onChange={(event) => updateStep(index, 'isRequired', event.target.checked)} className="rounded border-slate-300 text-cyan-700" />Required step</label><div className="flex gap-1"><button type="button" disabled={index === 0} onClick={() => moveStep(index, -1)} aria-label={`Move step ${index + 1} up`} className="rounded-md px-2 py-1 text-[10px] text-slate-600 hover:bg-slate-100 disabled:opacity-30">↑</button><button type="button" disabled={index === steps.length - 1} onClick={() => moveStep(index, 1)} aria-label={`Move step ${index + 1} down`} className="rounded-md px-2 py-1 text-[10px] text-slate-600 hover:bg-slate-100 disabled:opacity-30">↓</button><button type="button" onClick={() => setSteps((current) => current.filter((_, stepIndex) => stepIndex !== index))} aria-label={`Remove step ${index + 1}`} className="rounded-md px-2 py-1 text-[10px] font-medium text-rose-600 hover:bg-rose-50">Remove</button></div></div>
+          </fieldset>)}
+        </div>
+      </section>
       {validationError && <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700">{validationError}</p>}
       <div className="flex justify-end gap-2"><button type="button" onClick={onCancel} className="rounded-xl px-4 py-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-100">Cancel</button><button disabled={busy || !name.trim()} className="rounded-xl bg-[#14243a] px-4 py-2.5 text-xs font-semibold text-white disabled:opacity-50">{busy ? 'Saving…' : workflow ? 'Create new version' : 'Create workflow'}</button></div>
     </form>

@@ -4,7 +4,6 @@ import { objectIdSchema, paginationSchema } from './commonSchemas.js'
 export const createProjectSchema = z.object({
   name: z.string().trim().min(1).max(120),
   description: z.string().trim().max(2000).optional().default(''),
-  ownerId: objectIdSchema,
 }).strict()
 
 export const updateProjectSchema = z.object({
@@ -12,7 +11,7 @@ export const updateProjectSchema = z.object({
   description: z.string().trim().max(2000).optional(),
 }).strict().refine((value) => Object.keys(value).length > 0, 'At least one field is required.')
 
-export const listProjectsQuerySchema = paginationSchema.extend({ ownerId: objectIdSchema })
+export const listProjectsQuerySchema = paginationSchema
 
 export const createEnvironmentSchema = z.object({
   name: z.enum(['Development', 'Staging', 'Production']),
