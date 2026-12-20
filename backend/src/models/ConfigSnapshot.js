@@ -1,11 +1,26 @@
 import mongoose from 'mongoose'
+import { isApprovedSafeValue } from '../services/configPolicy.js'
 
 const configurationKeySchema = new mongoose.Schema({
   keyName: { type: String, required: true, trim: true, maxlength: 200 },
   isPresent: { type: Boolean, required: true, default: true },
   isSensitive: { type: Boolean, required: true, default: false },
-  safeValue: { type: String, maxlength: 2000, select: false },
+  safeValue: {
+    type: String,
+    maxlength: 2000,
+    select: false,
+    validate: {
+      validator(value) { return !this.isSensitive && isApprovedSafeValue(this.keyName, value) },
+      message: 'Configuration value is not approved for persistence.',
+    },
+  },
 }, { _id: false, strict: 'throw' })
+
+configurationKeySchema.pre('validate', function rejectSensitiveSafeValue() {
+  if (this.isSensitive && this.safeValue !== undefined) {
+    this.invalidate('safeValue', 'Sensitive configuration values cannot be stored.')
+  }
+})
 
 const configSnapshotSchema = new mongoose.Schema({
   projectId: { type: mongoose.Schema.Types.ObjectId, ref: 'Project', required: true },

@@ -8,7 +8,10 @@ const configComparisonSchema = new mongoose.Schema({
   targetSnapshotId: { type: mongoose.Schema.Types.ObjectId, ref: 'ConfigSnapshot', required: true },
   missingKeys: [{ type: String, trim: true, maxlength: 200 }],
   extraKeys: [{ type: String, trim: true, maxlength: 200 }],
+  matchingKeys: [{ type: String, trim: true, maxlength: 200 }],
   mismatchedKeys: [{ type: String, trim: true, maxlength: 200 }],
+  uncomparedKeys: [{ type: String, trim: true, maxlength: 200 }],
+  uncomparedSensitiveKeys: [{ type: String, trim: true, maxlength: 200 }],
   comparisonStatus: { type: String, enum: ['completed', 'failed'], required: true, default: 'completed' },
 }, { timestamps: { createdAt: true, updatedAt: false }, strict: 'throw' })
 
