@@ -1,0 +1,34 @@
+import { z } from 'zod'
+import { paginationSchema } from './commonSchemas.js'
+
+const workflowStepSchema = z.object({
+  stepId: z.string().trim().min(1).max(100),
+  stepName: z.string().trim().min(1).max(160),
+  component: z.string().trim().min(1).max(120),
+  sequence: z.number().int().min(1).max(1000),
+  expectedDuration: z.number().min(1).max(10080),
+  isRequired: z.boolean().default(true),
+}).strict()
+
+export const createWorkflowSchema = z.object({
+  name: z.string().trim().min(1).max(160),
+  description: z.string().trim().max(2000).optional().default(''),
+  steps: z.array(workflowStepSchema).min(1).max(100),
+  timeoutMinutes: z.number().int().min(1).max(10080).optional().default(60),
+}).strict().refine((value) => new Set(value.steps.map((step) => step.stepId)).size === value.steps.length, {
+  message: 'Step IDs must be unique.', path: ['steps'],
+}).refine((value) => new Set(value.steps.map((step) => step.sequence)).size === value.steps.length, {
+  message: 'Step sequence numbers must be unique.', path: ['steps'],
+})
+
+export const updateWorkflowSchema = createWorkflowSchema
+export const workflowListQuerySchema = paginationSchema.extend({
+  latestOnly: z.preprocess((value) => value === 'false' ? false : value === 'true' ? true : value, z.boolean().default(true)),
+})
+
+export const createEventSchema = z.object({
+  stepId: z.string().trim().min(1).max(100),
+  status: z.enum(['pending', 'succeeded', 'failed', 'skipped']),
+  message: z.string().trim().max(1000).optional().default(''),
+  timestamp: z.coerce.date().optional(),
+}).strict()
