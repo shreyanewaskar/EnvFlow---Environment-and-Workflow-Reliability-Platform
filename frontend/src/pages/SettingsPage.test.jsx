@@ -4,7 +4,7 @@ import SettingsPage from './SettingsPage.jsx'
 import { listSettingsProjects } from '../services/settingsApi.js'
 
 jest.mock('../services/settingsApi.js', () => ({
-  getApiBaseUrl: jest.fn(() => 'http://localhost:5000/api'),
+  getApiBaseUrl: jest.fn(() => 'configured-api-url'),
   listSettingsProjects: jest.fn(),
 }))
 

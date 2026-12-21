@@ -6,5 +6,5 @@ export async function listSettingsProjects(ownerId) {
 }
 
 export function getApiBaseUrl() {
-  return import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api'
+  return import.meta.env.VITE_API_URL || ''
 }

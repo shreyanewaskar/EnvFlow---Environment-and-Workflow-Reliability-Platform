@@ -84,7 +84,7 @@ jest.mock('./services/alertApi.js', () => ({
 }))
 
 jest.mock('./services/settingsApi.js', () => ({
-  getApiBaseUrl: jest.fn(() => 'http://localhost:5000/api'),
+  getApiBaseUrl: jest.fn(() => 'configured-api-url'),
   listSettingsProjects: jest.fn(),
 }))
 
