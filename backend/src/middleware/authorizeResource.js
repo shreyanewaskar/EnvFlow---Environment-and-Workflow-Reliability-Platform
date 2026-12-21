@@ -1,6 +1,10 @@
 import Alert from '../models/Alert.js'
 import Environment from '../models/Environment.js'
+import Feature from '../models/Feature.js'
 import Project from '../models/Project.js'
+import Requirement from '../models/Requirement.js'
+import TestCase from '../models/TestCase.js'
+import TestExecution from '../models/TestExecution.js'
 import Workflow from '../models/Workflow.js'
 import WorkflowExecution from '../models/WorkflowExecution.js'
 import User from '../models/User.js'
@@ -40,5 +44,30 @@ export async function authorizeExecution(request, response, next) {
 export async function authorizeAlert(request, response, next) {
   const alert = await Alert.findById(request.params.alertId).select('projectId')
   if (!alert || !await userOwnsProject(alert.projectId, request.user.id)) return next(notFound())
+  return next()
+}
+
+async function authorizeProjectResource(request, model, id) {
+  const resource = await model.findById(id).select('projectId')
+  return Boolean(resource && await userOwnsProject(resource.projectId, request.user.id))
+}
+
+export async function authorizeRequirement(request, response, next) {
+  if (!await authorizeProjectResource(request, Requirement, request.params.requirementId)) return next(notFound())
+  return next()
+}
+
+export async function authorizeFeature(request, response, next) {
+  if (!await authorizeProjectResource(request, Feature, request.params.featureId)) return next(notFound())
+  return next()
+}
+
+export async function authorizeTestCase(request, response, next) {
+  if (!await authorizeProjectResource(request, TestCase, request.params.testCaseId)) return next(notFound())
+  return next()
+}
+
+export async function authorizeTestExecution(request, response, next) {
+  if (!await authorizeProjectResource(request, TestExecution, request.params.testExecutionId)) return next(notFound())
   return next()
 }

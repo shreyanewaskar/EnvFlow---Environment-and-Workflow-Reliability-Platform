@@ -17,3 +17,26 @@ input,
 select {
   font: inherit;
 }
+
+@media print {
+  body {
+    background: #fff;
+  }
+
+  aside,
+  header,
+  button,
+  select,
+  input {
+    display: none !important;
+  }
+
+  main {
+    max-width: none !important;
+    padding: 0 !important;
+  }
+
+  .min-h-screen {
+    min-height: 0 !important;
+  }
+}

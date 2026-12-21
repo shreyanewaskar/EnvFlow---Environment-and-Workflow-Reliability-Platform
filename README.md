@@ -53,6 +53,9 @@ JSON endpoints return `{ "data": ... }`. Paginated list endpoints return `{ "dat
 | Executions | `POST /api/workflows/:workflowId/executions`; `POST /api/executions/:executionId/events`; `GET /api/executions/:executionId`; `GET /api/projects/:projectId/executions` |
 | Dashboard | `GET /api/projects/:projectId/dashboard` |
 | Alerts | `GET /api/projects/:projectId/alerts`; `PATCH /api/alerts/:alertId/resolve` |
+| Requirement Reality Checker | `GET/POST /api/projects/:projectId/requirements`; `GET/PUT/DELETE /api/requirements/:requirementId`; `GET /api/projects/:projectId/requirements/analysis`; `GET /api/projects/:projectId/requirements/report`; `GET /api/projects/:projectId/requirements/report.csv` |
+| RRC features | `GET/POST /api/projects/:projectId/features`; `GET/PUT/DELETE /api/features/:featureId`; `GET/PUT /api/requirements/:requirementId/features` |
+| RRC test cases | `GET/POST /api/projects/:projectId/test-cases`; `GET/PUT/DELETE /api/test-cases/:testCaseId`; `GET/PUT /api/requirements/:requirementId/test-cases`; `POST/GET /api/test-cases/:testCaseId/executions`; `POST /api/requirements/:requirementId/verify` |
 
 Register or sign in through the web app. The API returns a signed access token; the browser sends it as a Bearer token. Project ownership is assigned from the authenticated account and is never accepted from the request body. Authenticated users can access only their own projects and related resources.
 
@@ -114,6 +117,53 @@ Content-Type: application/json
 ```
 
 Workflow edits create a new immutable version; executions reference the exact version used. Dashboard reads detect overdue running executions and raise stuck alerts. Investigations and correlations remain leads for review, not confirmed causes.
+
+## Requirement Reality Checker
+
+The Requirement Reality Checker (RRC) is a rule-based project traceability module available from the application navigation at **Requirement Reality Checker** (`/requirements`). It helps users track whether project requirements are associated with application features and test cases, record test outcomes, document verification evidence, and review project coverage. It uses user-entered records only; EnvFlow does not inspect source code or automatically execute tests.
+
+### Data architecture
+
+- `Requirement` belongs to a `Project`, has a project-unique `requirementCode`, implementation status, priority, feature ID links, test-case ID links, and optional current verification evidence.
+- `Feature` belongs to a `Project` and describes a module or capability. Multiple requirements may link to the same feature.
+- `TestCase` belongs to a `Project`, has a project-unique `testCaseCode`, steps, expected result, latest execution status, and last execution time.
+- `TestExecution` stores each recorded `PASSED`, `FAILED`, or `NOT_RUN` result, timestamp, note, and recording user. This history supports audit and pass-rate reporting.
+- Every linked feature, test case, and verification execution is checked against the requirement's project. The existing project owner and viewer role rules apply. RRC records are removed with their project.
+
+The Requirement document is the authoritative owner of feature and test-case mappings. Removing a feature clears its links. A test case with execution history cannot be deleted, preserving its audit records. Changing a requirement mapping, linked test definition, or linked test execution invalidates affected verification evidence and moves `VERIFIED` requirements back to `IMPLEMENTED`.
+
+### Coverage calculation and classification
+
+For all project requirements, the analysis API returns each metric's numerator, denominator, and percentage. An empty denominator returns `0%`.
+
+- **Implementation coverage:** requirements with `IMPLEMENTED` or `VERIFIED` status / total requirements.
+- **Test coverage:** requirements with at least one linked test case / total requirements.
+- **Verified coverage:** requirements marked `VERIFIED` with valid current evidence / total requirements.
+- **Test pass rate:** passed execution records / all executed `PASSED` and `FAILED` records. `NOT_RUN` is excluded.
+
+Findings are independent, so one requirement may be both unmapped and missing test coverage. **Covered** requires valid verification evidence, at least one feature and test mapping, and no linked test case whose latest result is `FAILED`. **Uncovered** means `NOT_STARTED` with neither a feature nor a test. Other requirements are **partially covered**. Failed test results remain visible even if a requirement has other coverage. A test case link alone never establishes verification.
+
+Verification is an explicit user-recorded action. Manual evidence requires a note and recording account. Test-review evidence also requires at least one passing execution from a test case linked to that requirement. The module does not claim that either method proves source-code behavior.
+
+### Usage
+
+1. Sign in, open **Requirement Reality Checker**, and select an existing project.
+2. Add requirements with project-unique IDs and set priority and implementation status.
+3. Add application features and test cases, then map them to requirements.
+4. Record test outcomes from the test-case view. Use execution history to review recorded results.
+5. Mark an implemented requirement verified only after recording manual or test-review evidence.
+6. Review dashboard metrics and coverage findings; use Reports to download CSV or print the report.
+
+### RRC API details
+
+- Requirements: `POST/GET /api/projects/:projectId/requirements`; `GET/PUT/DELETE /api/requirements/:requirementId`.
+- Features: `POST/GET /api/projects/:projectId/features`; `GET/PUT/DELETE /api/features/:featureId`; replace/list requirement mappings at `PUT/GET /api/requirements/:requirementId/features`.
+- Test cases: `POST/GET /api/projects/:projectId/test-cases`; `GET/PUT/DELETE /api/test-cases/:testCaseId`; replace/list mappings at `PUT/GET /api/requirements/:requirementId/test-cases`.
+- Test runs: `POST/GET /api/test-cases/:testCaseId/executions` records and lists execution history.
+- Verification: `POST /api/requirements/:requirementId/verify` records evidence and sets the requirement to `VERIFIED` after validating the evidence references.
+- Analysis and reports: `GET /api/projects/:projectId/requirements/analysis`, `GET /api/projects/:projectId/requirements/report`, and `GET /api/projects/:projectId/requirements/report.csv`.
+
+All endpoints require the existing Bearer authentication and project ownership. Write endpoints reject viewer-role accounts. CSV export quotes fields, doubles embedded quotes, and prefixes spreadsheet-formula-leading values to reduce formula injection risk.
 
 ### Security and current scope
 

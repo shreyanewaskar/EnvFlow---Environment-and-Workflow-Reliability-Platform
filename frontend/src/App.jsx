@@ -10,6 +10,7 @@ import SettingsPage from './pages/SettingsPage.jsx'
 import ProjectDetailPage from './pages/ProjectDetailPage.jsx'
 import LoginPage from './pages/LoginPage.jsx'
 import RegisterPage from './pages/RegisterPage.jsx'
+import RequirementsPage from './pages/RequirementsPage.jsx'
 import ProtectedRoute from './components/ProtectedRoute.jsx'
 
 const protectedPage = (page) => <ProtectedRoute>{page}</ProtectedRoute>
@@ -27,6 +28,7 @@ function App() {
         <Route path="/environments" element={protectedPage(<EnvironmentAnalyzerPage />)} />
         <Route path="/workflows" element={protectedPage(<WorkflowsPage />)} />
         <Route path="/investigations" element={protectedPage(<InvestigationsPage />)} />
+        <Route path="/requirements" element={protectedPage(<RequirementsPage />)} />
         <Route path="/executions" element={protectedPage(<ExecutionsPage />)} />
         <Route path="/alerts" element={protectedPage(<AlertsPage />)} />
         <Route path="/settings" element={protectedPage(<SettingsPage />)} />

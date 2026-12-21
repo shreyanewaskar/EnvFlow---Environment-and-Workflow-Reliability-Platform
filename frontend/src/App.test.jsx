@@ -48,6 +48,29 @@ jest.mock('./services/investigationApi.js', () => ({
   listInvestigationProjects: jest.fn(),
 }))
 
+jest.mock('./services/requirementApi.js', () => ({
+  createFeature: jest.fn(),
+  createRequirement: jest.fn(),
+  createTestCase: jest.fn(),
+  deleteFeature: jest.fn(),
+  deleteRequirement: jest.fn(),
+  deleteTestCase: jest.fn(),
+  downloadRequirementReport: jest.fn(),
+  fetchRequirementAnalysis: jest.fn(),
+  listFeatures: jest.fn(),
+  listRequirementProjects: jest.fn(),
+  listRequirements: jest.fn(),
+  listTestCases: jest.fn(),
+  listTestExecutions: jest.fn(),
+  mapRequirementFeatures: jest.fn(),
+  mapRequirementTestCases: jest.fn(),
+  recordTestExecution: jest.fn(),
+  updateFeature: jest.fn(),
+  updateRequirement: jest.fn(),
+  updateTestCase: jest.fn(),
+  verifyRequirement: jest.fn(),
+}))
+
 jest.mock('./services/executionApi.js', () => ({
   listExecutionProjects: jest.fn(),
   listExecutions: jest.fn(),

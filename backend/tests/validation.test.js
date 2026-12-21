@@ -4,6 +4,7 @@ import { sanitizeSnapshot } from '../src/services/configService.js'
 import Workflow from '../src/models/Workflow.js'
 import User from '../src/models/User.js'
 import { createEventSchema } from '../src/validators/workflowValidators.js'
+import { isEnvConfigurationFilename } from '../src/middleware/uploadConfig.js'
 
 describe('API validation and safe configuration handling', () => {
   it('requires a valid session before reaching protected project routes', async () => {
@@ -14,6 +15,14 @@ describe('API validation and safe configuration handling', () => {
       code: 'AUTHENTICATION_REQUIRED',
       message: 'Sign in to access this resource.',
     })
+  })
+
+  it('accepts named environment files from the Example folder and rejects executable names', () => {
+    expect(isEnvConfigurationFilename('Production.env')).toBe(true)
+    expect(isEnvConfigurationFilename('C:\\EnvFlow\\Example\\Development.env')).toBe(true)
+    expect(isEnvConfigurationFilename('.env.production')).toBe(true)
+    expect(isEnvConfigurationFilename('production.env.exe')).toBe(false)
+    expect(isEnvConfigurationFilename('demo.exe')).toBe(false)
   })
 
   it('requires authentication before accepting configuration uploads', async () => {

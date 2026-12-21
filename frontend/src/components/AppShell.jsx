@@ -10,6 +10,7 @@ const navigation = [
   ['Executions', 'activity', '/executions'],
   ['Alerts', 'bell', '/alerts'],
   ['Investigations', 'search', '/investigations'],
+  ['Requirement Reality Checker', 'requirements', '/requirements'],
   ['Settings', 'settings', '/settings'],
 ]
 
@@ -21,6 +22,7 @@ const icons = {
   activity: <path d="M3 12h4l3-8 4 16 3-8h4" />,
   bell: <><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12h4" /></>,
   search: <><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></>,
+  requirements: <><path d="M9 5h10a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z" /><path d="M5 17H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h10v2M11 10h6m-6 4h6m-6 4h4" /></>,
   settings: <><circle cx="12" cy="12" r="3" /><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.7a8 8 0 0 1-1.7 1l-.3 1.8h-2.8l-.3-1.8a8 8 0 0 1-1.7-1l-1.7.7-1.4-2.4 1.4-1.1a7 7 0 0 1 0-2l-1.4-1.1 1.4-2.4 1.7.7a8 8 0 0 1 1.7-1l.3-1.8h2.8l.3 1.8a8 8 0 0 1 1.7 1l1.7-.7 1.4 2.4-1.4 1.1a7 7 0 0 1 0 2Z" transform="translate(-1 -1) scale(.92)" /></>,
   menu: <path d="M4 6h16M4 12h16M4 18h16" />,
   chevron: <path d="m9 18 6-6-6-6" />,

@@ -3,8 +3,12 @@ import Alert from '../models/Alert.js'
 import ConfigComparison from '../models/ConfigComparison.js'
 import ConfigSnapshot from '../models/ConfigSnapshot.js'
 import Environment from '../models/Environment.js'
+import Feature from '../models/Feature.js'
 import Investigation from '../models/Investigation.js'
 import Project from '../models/Project.js'
+import Requirement from '../models/Requirement.js'
+import TestCase from '../models/TestCase.js'
+import TestExecution from '../models/TestExecution.js'
 import User from '../models/User.js'
 import Workflow from '../models/Workflow.js'
 import WorkflowEvent from '../models/WorkflowEvent.js'
@@ -59,6 +63,10 @@ export async function deleteProject(projectId) {
         WorkflowExecution.deleteMany({ projectId }).session(session),
         Alert.deleteMany({ projectId }).session(session),
         Investigation.deleteMany({ projectId }).session(session),
+        TestExecution.deleteMany({ projectId }).session(session),
+        TestCase.deleteMany({ projectId }).session(session),
+        Requirement.deleteMany({ projectId }).session(session),
+        Feature.deleteMany({ projectId }).session(session),
       ])
       await Project.deleteOne({ _id: projectId }).session(session)
     })

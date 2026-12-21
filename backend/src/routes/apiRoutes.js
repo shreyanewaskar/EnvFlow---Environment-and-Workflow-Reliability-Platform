@@ -6,14 +6,21 @@ import * as workflowController from '../controllers/workflowController.js'
 import * as executionController from '../controllers/executionController.js'
 import * as dashboardController from '../controllers/dashboardController.js'
 import * as investigationController from '../controllers/investigationController.js'
+import * as requirementController from '../controllers/requirementController.js'
 import authRouter from './authRoutes.js'
 import { authenticate } from '../middleware/authenticate.js'
 import { requireWorkspaceEditor } from '../middleware/authorizeRole.js'
-import { authorizeAlert, authorizeEnvironment, authorizeExecution, authorizeProject, authorizeWorkflow } from '../middleware/authorizeResource.js'
+import { authorizeAlert, authorizeEnvironment, authorizeExecution, authorizeFeature, authorizeProject, authorizeRequirement, authorizeTestCase, authorizeWorkflow } from '../middleware/authorizeResource.js'
 import { asyncHandler } from '../utils/asyncHandler.js'
 import { alertParamsSchema, environmentParamsSchema, executionParamsSchema, projectParamsSchema, workflowParamsSchema, validate } from '../validators/commonSchemas.js'
 import { compareConfigSchema, createEnvironmentSchema, createProjectSchema, listProjectsQuerySchema, listQuerySchema, updateProjectSchema } from '../validators/projectValidators.js'
 import { createEventSchema, createWorkflowSchema, updateWorkflowSchema, workflowListQuerySchema } from '../validators/workflowValidators.js'
+import {
+	createFeatureSchema, createRequirementSchema, createTestCaseSchema, featureListQuerySchema, featureParamsSchema,
+	mapFeaturesSchema, mapTestCasesSchema, recordTestExecutionSchema, requirementListQuerySchema,
+	requirementParamsSchema, testCaseListQuerySchema, testCaseParamsSchema, updateFeatureSchema,
+	updateRequirementSchema, updateTestCaseSchema, verifyRequirementSchema,
+} from '../validators/requirementValidators.js'
 import { configUpload } from '../middleware/uploadConfig.js'
 
 const router = Router()
@@ -25,6 +32,9 @@ const environmentId = validate('params', environmentParamsSchema)
 const workflowId = validate('params', workflowParamsSchema)
 const executionId = validate('params', executionParamsSchema)
 const alertId = validate('params', alertParamsSchema)
+const requirementId = validate('params', requirementParamsSchema)
+const featureId = validate('params', featureParamsSchema)
+const testCaseId = validate('params', testCaseParamsSchema)
 const listQuery = validate('query', listQuerySchema)
 
 router.post('/projects', requireWorkspaceEditor, validate('body', createProjectSchema), wrap(projectController.createProject))
@@ -58,5 +68,33 @@ router.post('/projects/:projectId/investigations/analyze', projectId, authorizeP
 router.get('/projects/:projectId/investigations', projectId, authorizeProject, listQuery, wrap(investigationController.listProject))
 router.get('/projects/:projectId/alerts', projectId, authorizeProject, listQuery, wrap(dashboardController.listAlerts))
 router.patch('/alerts/:alertId/resolve', alertId, authorizeAlert, requireWorkspaceEditor, wrap(dashboardController.resolveAlert))
+
+router.post('/projects/:projectId/requirements', projectId, authorizeProject, requireWorkspaceEditor, validate('body', createRequirementSchema), wrap(requirementController.createRequirement))
+router.get('/projects/:projectId/requirements', projectId, authorizeProject, validate('query', requirementListQuerySchema), wrap(requirementController.listRequirements))
+router.get('/projects/:projectId/requirements/analysis', projectId, authorizeProject, wrap(requirementController.getProjectRequirementAnalysis))
+router.get('/projects/:projectId/requirements/report', projectId, authorizeProject, wrap(requirementController.getProjectRequirementReport))
+router.get('/projects/:projectId/requirements/report.csv', projectId, authorizeProject, wrap(requirementController.downloadProjectRequirementReport))
+router.get('/requirements/:requirementId', requirementId, authorizeRequirement, wrap(requirementController.getRequirement))
+router.put('/requirements/:requirementId', requirementId, authorizeRequirement, requireWorkspaceEditor, validate('body', updateRequirementSchema), wrap(requirementController.updateRequirement))
+router.delete('/requirements/:requirementId', requirementId, authorizeRequirement, requireWorkspaceEditor, wrap(requirementController.deleteRequirement))
+router.put('/requirements/:requirementId/features', requirementId, authorizeRequirement, requireWorkspaceEditor, validate('body', mapFeaturesSchema), wrap(requirementController.mapFeatures))
+router.get('/requirements/:requirementId/features', requirementId, authorizeRequirement, wrap(requirementController.listRequirementFeatures))
+router.put('/requirements/:requirementId/test-cases', requirementId, authorizeRequirement, requireWorkspaceEditor, validate('body', mapTestCasesSchema), wrap(requirementController.mapTestCases))
+router.get('/requirements/:requirementId/test-cases', requirementId, authorizeRequirement, wrap(requirementController.listRequirementTestCases))
+router.post('/requirements/:requirementId/verify', requirementId, authorizeRequirement, requireWorkspaceEditor, validate('body', verifyRequirementSchema), wrap(requirementController.verifyRequirement))
+
+router.post('/projects/:projectId/features', projectId, authorizeProject, requireWorkspaceEditor, validate('body', createFeatureSchema), wrap(requirementController.createFeature))
+router.get('/projects/:projectId/features', projectId, authorizeProject, validate('query', featureListQuerySchema), wrap(requirementController.listFeatures))
+router.get('/features/:featureId', featureId, authorizeFeature, wrap(requirementController.getFeature))
+router.put('/features/:featureId', featureId, authorizeFeature, requireWorkspaceEditor, validate('body', updateFeatureSchema), wrap(requirementController.updateFeature))
+router.delete('/features/:featureId', featureId, authorizeFeature, requireWorkspaceEditor, wrap(requirementController.deleteFeature))
+
+router.post('/projects/:projectId/test-cases', projectId, authorizeProject, requireWorkspaceEditor, validate('body', createTestCaseSchema), wrap(requirementController.createTestCase))
+router.get('/projects/:projectId/test-cases', projectId, authorizeProject, validate('query', testCaseListQuerySchema), wrap(requirementController.listTestCases))
+router.get('/test-cases/:testCaseId', testCaseId, authorizeTestCase, wrap(requirementController.getTestCase))
+router.put('/test-cases/:testCaseId', testCaseId, authorizeTestCase, requireWorkspaceEditor, validate('body', updateTestCaseSchema), wrap(requirementController.updateTestCase))
+router.delete('/test-cases/:testCaseId', testCaseId, authorizeTestCase, requireWorkspaceEditor, wrap(requirementController.deleteTestCase))
+router.post('/test-cases/:testCaseId/executions', testCaseId, authorizeTestCase, requireWorkspaceEditor, validate('body', recordTestExecutionSchema), wrap(requirementController.recordTestExecution))
+router.get('/test-cases/:testCaseId/executions', testCaseId, authorizeTestCase, validate('query', listQuerySchema), wrap(requirementController.listTestExecutions))
 
 export default router

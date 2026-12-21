@@ -4,7 +4,10 @@ import { parseEnvFile } from '../src/services/configParserService.js'
 import { redactConfigurationEntries } from '../src/services/configRedactionService.js'
 import { compareConfigurationKeys } from '../src/services/configComparisonService.js'
 import ConfigSnapshot from '../src/models/ConfigSnapshot.js'
+import ConfigComparison from '../src/models/ConfigComparison.js'
 import { analyzeConfigBuffer } from '../src/services/configAnalysisService.js'
+import { toPublicSnapshot } from '../src/services/configSnapshotService.js'
+import { isSensitiveKey } from '../src/services/configPolicy.js'
 
 function analyze(text) {
   return redactConfigurationEntries(parseEnvFile(Buffer.from(text)))
@@ -75,6 +78,40 @@ describe('configuration parser', () => {
     expect(parsed[1]).toEqual({ keyName: 'PAYMENT_API_URL', isPresent: true, isSensitive: true })
   })
 
+  it('treats database URLs and common connection strings as sensitive by default', () => {
+    const parsed = analyze([
+      'DATABASE_URL=postgres://demo:password@db.example.test/app',
+      'MONGO_URI=mongodb://demo:password@db.example.test/app',
+      'REDIS_URL=redis://demo:password@cache.example.test',
+      'PAYMENT_API_VERSION=postgres://demo:password@db.example.test/app',
+    ].join('\n'))
+
+    expect(parsed.slice(0, 3).every((item) => item.isSensitive && !Object.hasOwn(item, 'safeValue'))).toBe(true)
+    expect(parsed[3]).toMatchObject({ isSensitive: true })
+    expect(isSensitiveKey('DATABASE_URL')).toBe(true)
+    expect(JSON.stringify(parsed)).not.toMatch(/password@|demo:/)
+  })
+
+  it('returns approved values only from snapshot API serialization', () => {
+    const snapshot = {
+      _id: 'snapshot-id',
+      configurationKeys: [
+        { keyName: 'LOG_LEVEL', isPresent: true, isSensitive: false, safeValue: 'debug' },
+        { keyName: 'DATABASE_URL', isPresent: true, isSensitive: false, safeValue: 'postgres://u:p@db.example.test' },
+        { keyName: 'DATABASE_PASSWORD', isPresent: true, isSensitive: true },
+        { keyName: 'CUSTOM_LABEL', isPresent: true, isSensitive: false, safeValue: 'never-approved' },
+      ],
+    }
+    const publicSnapshot = toPublicSnapshot(snapshot)
+
+    expect(publicSnapshot.configurationKeys[0].safeValue).toBe('debug')
+    expect(publicSnapshot.configurationKeys[1]).toMatchObject({ isSensitive: true })
+    expect(publicSnapshot.configurationKeys[1]).not.toHaveProperty('safeValue')
+    expect(publicSnapshot.configurationKeys[2]).not.toHaveProperty('safeValue')
+    expect(publicSnapshot.configurationKeys[3]).not.toHaveProperty('safeValue')
+    expect(JSON.stringify(publicSnapshot)).not.toMatch(/postgres:|never-approved/)
+  })
+
   it('rejects persistence of a value on a sensitive configuration key', async () => {
     const snapshot = new ConfigSnapshot({
       projectId: '665000000000000000000010',
@@ -127,7 +164,11 @@ describe('configuration comparisons', () => {
 
     expect(result.matchingKeys).toEqual(['LOG_LEVEL'])
     expect(result.mismatchedKeys).toEqual(['PAYMENT_API_VERSION'])
-    expect(result.uncomparedKeys).toEqual(['PORT', 'NODE_ENV'])
+    expect(result.uncomparedKeys).toEqual(['NODE_ENV', 'PORT'])
+    expect(result.summary).toEqual({ matching: 1, different: 1, missing: 0, notCompared: 2 })
+    expect(result.comparisonRows.find((row) => row.keyName === 'PAYMENT_API_VERSION')).toMatchObject({
+      status: 'different', sourceValue: 'v1', targetValue: 'v2',
+    })
   })
 
   it('reports sensitive keys present in both environments without comparing values', () => {
@@ -145,6 +186,37 @@ describe('configuration comparisons', () => {
       uncomparedSensitiveKeys: ['DATABASE_PASSWORD'],
     })
     expect(JSON.stringify(result)).not.toMatch(/first-secret|second-secret/)
+    expect(result.summary).toEqual({ matching: 0, different: 0, missing: 0, notCompared: 1 })
+    expect(result.comparisonRows[0]).toMatchObject({ status: 'not-compared', isSensitive: true })
+    expect(result.comparisonRows[0]).not.toHaveProperty('sourceValue')
+  })
+
+  it('counts missing keys, but never counts sensitive keys as matching or different', () => {
+    const result = compareConfigurationKeys(
+      analyze('LOG_LEVEL=debug\nDATABASE_URL=postgres://first:secret@db.example.test\nDB_PASSWORD=synthetic-secret'),
+      analyze('LOG_LEVEL=debug\nDATABASE_URL=postgres://second:secret@db.example.test'),
+    )
+
+    expect(result.summary).toEqual({ matching: 1, different: 0, missing: 1, notCompared: 1 })
+    expect(result.missingKeys).toEqual(['DB_PASSWORD'])
+    expect(result.comparisonRows.find((row) => row.keyName === 'DATABASE_URL')).toMatchObject({ status: 'not-compared', isSensitive: true })
+    expect(JSON.stringify(result)).not.toMatch(/postgres:|synthetic-secret/)
+  })
+
+  it('rejects unapproved values in persisted detailed comparison rows', async () => {
+    const comparison = new ConfigComparison({
+      projectId: '665000000000000000000010',
+      sourceEnvironmentId: '665000000000000000000020',
+      targetEnvironmentId: '665000000000000000000021',
+      sourceSnapshotId: '665000000000000000000030',
+      targetSnapshotId: '665000000000000000000031',
+      comparisonStatus: 'completed',
+      comparisonRows: [{
+        keyName: 'DATABASE_URL', sourcePresent: true, targetPresent: true, isSensitive: true,
+        status: 'not-compared', sourceValue: 'postgres://user:password@db.example.test',
+      }],
+    })
+    await expect(comparison.validate()).rejects.toThrow('Sensitive configuration values cannot be stored in comparison results.')
   })
 })
 
@@ -157,14 +229,15 @@ describe('synthetic demo configuration fixtures', () => {
     const result = compareConfigurationKeys(development, production)
 
     expect(result.mismatchedKeys).toEqual([
+      'FEATURE_NEW_CHECKOUT',
       'LOG_LEVEL',
       'PAYMENT_API_VERSION',
       'PAYMENT_TIMEOUT_MS',
-      'FEATURE_NEW_CHECKOUT',
     ])
-    expect(result.missingKeys).toEqual(['INVENTORY_SYNC_ENABLED', 'DB_PASSWORD'])
+    expect(result.missingKeys).toEqual(['DB_PASSWORD', 'INVENTORY_SYNC_ENABLED'])
     expect(result.extraKeys).toEqual(['PAYMENT_WEBHOOK_SECRET'])
-    expect(result.uncomparedKeys).toEqual(['NODE_ENV', 'PORT', 'INVENTORY_SERVICE_URL'])
+    expect(result.uncomparedKeys).toEqual(['NODE_ENV', 'PORT'])
+    expect(result.uncomparedSensitiveKeys).toEqual(['INVENTORY_SERVICE_URL'])
     expect(JSON.stringify(result)).not.toMatch(/DEMO_ONLY|password_2026|webhook_secret_2026/i)
     expect(JSON.stringify([...development, ...production])).not.toMatch(/DEMO_ONLY|password_2026|webhook_secret_2026/i)
   })

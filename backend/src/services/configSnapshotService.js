@@ -2,16 +2,24 @@ import ConfigSnapshot from '../models/ConfigSnapshot.js'
 import Environment from '../models/Environment.js'
 import { ApiError } from '../utils/ApiError.js'
 import { getPagination, paginationResult } from '../utils/pagination.js'
+import { isApprovedSafeValue, isSensitiveKey, valueLooksSensitive } from './configPolicy.js'
 import { analyzeConfigBuffer } from './configAnalysisService.js'
 
-function toPublicSnapshot(snapshot) {
+export function toPublicSnapshot(snapshot) {
   const value = snapshot.toObject ? snapshot.toObject() : snapshot
   return {
     _id: value._id,
     projectId: value.projectId,
     environmentId: value.environmentId,
     uploadedFileName: value.uploadedFileName,
-    configurationKeys: value.configurationKeys.map(({ keyName, isPresent, isSensitive }) => ({ keyName, isPresent, isSensitive })),
+    configurationKeys: value.configurationKeys.map(({ keyName, isPresent, isSensitive, safeValue }) => ({
+      keyName,
+      isPresent,
+      isSensitive: isSensitive || isSensitiveKey(keyName) || (safeValue !== undefined && valueLooksSensitive(safeValue)),
+      ...(!isSensitive && !isSensitiveKey(keyName) && isPresent && safeValue !== undefined && isApprovedSafeValue(keyName, safeValue)
+        ? { safeValue }
+        : {}),
+    })),
     createdAt: value.createdAt,
   }
 }
@@ -38,7 +46,7 @@ export async function listConfigSnapshots(environmentId, query) {
   const { page, limit, skip } = getPagination(query)
   const filter = { environmentId }
   const [snapshots, total] = await Promise.all([
-    ConfigSnapshot.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit),
+    ConfigSnapshot.find(filter).select('+configurationKeys.safeValue').sort({ createdAt: -1 }).skip(skip).limit(limit),
     ConfigSnapshot.countDocuments(filter),
   ])
   return { data: snapshots.map(toPublicSnapshot), pagination: paginationResult(page, limit, total) }
