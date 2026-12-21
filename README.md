@@ -1,184 +1,240 @@
 # EnvFlow
 
-Environment & Workflow Reliability Intelligence Platform.
+**Compare environment configurations, monitor workflow executions, and investigate failures—without exposing secret values.**
 
-## Prerequisites
+Live demo / video: **[Add demo link]**
 
-- Node.js 22.14+ and npm
-- MongoDB running locally, or a MongoDB connection URI supplied through the backend environment
+## Table of Contents
 
-## Setup
+- [Description](#description)
+- [Features](#features)
+- [Technologies Used](#technologies-used)
+- [Architecture](#architecture)
+- [Setup and Installation](#setup-and-installation)
+- [Running the Application](#running-the-application)
+- [Screenshots](#screenshots)
+- [Testing](#testing)
+- [AI Development Experience](#ai-development-experience)
+- [Known Limitations](#known-limitations)
+- [Author](#author)
 
-1. Copy `backend/.env.example` to `backend/.env` and set `MONGODB_URI`. Local `NODE_ENV=development` can generate a random process-only JWT key automatically; for stable local sessions, set `JWT_SECRET` to a random secret of at least 32 characters. A `JWT_SECRET` is mandatory outside development. Keep `.env` local and private.
-2. Optionally copy `frontend/.env.example` to `frontend/.env.local` to override the API base URL.
-3. Install dependencies in each application folder:
+## Description
 
-   ```powershell
-   Set-Location backend
-   npm install
-   Set-Location ../frontend
-   npm install
-   ```
+Production failures can be caused by small differences between environments, such as a missing or extra configuration key. When a workflow fails, it can also be difficult to determine whether an environment difference is relevant.
 
-4. Start the API in one terminal:
+EnvFlow is a project-scoped environment and workflow reliability application. It helps teams compare configuration structure, record workflow executions, investigate possible correlations, and track requirements and test coverage. Correlations are investigation leads—not proof of causation. Project data is isolated by authenticated ownership.
 
-   ```powershell
-   Set-Location backend
-   npm run dev
-   ```
+## Features
 
-5. Start the Vite development server in another terminal:
+### Authentication and authorization
 
-   ```powershell
-   Set-Location frontend
-   npm run dev
-   ```
+- User registration and login with signed, short-lived JWT access tokens.
+- Protected API routes and project ownership checks.
+- Viewer roles are read-only; public registration creates member accounts.
 
-The API health endpoint is `http://localhost:5000/api/health`.
+### Environment configuration management
 
-## Backend API
+- Create project environments and upload `.env` configuration files.
+- Compare configuration keys across environment snapshots and view missing, extra, matching, different, or un-compared entries.
+- Sensitive values are discarded; only explicitly approved, non-sensitive values may be retained for comparison.
+- Uploaded files are processed in memory, limited to 1 MB, and never executed or written to disk.
 
-JSON endpoints return `{ "data": ... }`. Paginated list endpoints return `{ "data": [...], "pagination": { "page": 1, "limit": 20, "total": 0, "pages": 0 } }`. Errors use `{ "error": { "code": "...", "message": "..." } }`. List endpoints accept `page` (default 1) and `limit` (default 20, maximum 100).
+### Workflow monitoring
 
-### Endpoint groups
+- Create and version workflow definitions.
+- Record workflow executions and step events, including successful and failed outcomes.
+- Inspect execution timelines and identify overdue running executions.
+- Generate alerts for stuck executions.
 
-| Area | Routes |
+### Risk correlation and investigations
+
+- Surface configuration differences alongside workflow failures as possible risk correlations.
+- Treat correlations as leads for human review, not confirmed causes.
+- Create investigations, associate executions, record findings, update status, and add resolution details.
+
+### Requirement Reality Checker (RRC)
+
+- Create requirements, map them to reusable project features and test cases, and record test execution history.
+- Calculate implementation, test, verified coverage, and test pass-rate metrics.
+- Flag unmapped requirements, missing or untested cases, pending verification, and failed test results.
+- Record explicit manual or test-review verification evidence; invalidate it when relevant requirement, mapping, test-definition, or result data changes.
+- Export a CSV report or print a coverage report.
+- RRC analysis is based on user-entered information. It does not inspect source code or execute test suites.
+
+## Technologies Used
+
+| Layer | Technology |
 | --- | --- |
-| Health | `GET /api/health` |
-| Authentication | `POST /api/auth/register`; `POST /api/auth/login`; `GET /api/auth/me`; `POST /api/auth/logout` |
-| Projects | `POST/GET /api/projects`; `GET/PUT/DELETE /api/projects/:projectId` |
-| Environments | `POST/GET /api/projects/:projectId/environments`; `DELETE /api/environments/:environmentId` |
-| Configuration | `POST/GET /api/environments/:environmentId/config-snapshots`; `POST/GET /api/projects/:projectId/config-comparisons` |
-| Workflows | `POST/GET /api/projects/:projectId/workflows`; `GET/PUT/DELETE /api/workflows/:workflowId` |
-| Executions | `POST /api/workflows/:workflowId/executions`; `POST /api/executions/:executionId/events`; `GET /api/executions/:executionId`; `GET /api/projects/:projectId/executions` |
-| Dashboard | `GET /api/projects/:projectId/dashboard` |
-| Alerts | `GET /api/projects/:projectId/alerts`; `PATCH /api/alerts/:alertId/resolve` |
-| Requirement Reality Checker | `GET/POST /api/projects/:projectId/requirements`; `GET/PUT/DELETE /api/requirements/:requirementId`; `GET /api/projects/:projectId/requirements/analysis`; `GET /api/projects/:projectId/requirements/report`; `GET /api/projects/:projectId/requirements/report.csv` |
-| RRC features | `GET/POST /api/projects/:projectId/features`; `GET/PUT/DELETE /api/features/:featureId`; `GET/PUT /api/requirements/:requirementId/features` |
-| RRC test cases | `GET/POST /api/projects/:projectId/test-cases`; `GET/PUT/DELETE /api/test-cases/:testCaseId`; `GET/PUT /api/requirements/:requirementId/test-cases`; `POST/GET /api/test-cases/:testCaseId/executions`; `POST /api/requirements/:requirementId/verify` |
+| Database | MongoDB, Mongoose |
+| Backend | Node.js, Express.js |
+| Frontend | React, Vite, Tailwind CSS, React Router |
+| HTTP client | Axios |
+| Authentication | bcryptjs password hashing, signed JWT bearer tokens |
+| Validation | Zod |
+| Testing | Jest, Supertest, React Testing Library |
+| Development tools | npm, ESLint, browser-based manual checks |
 
-Register or sign in through the web app. The API returns a signed access token; the browser sends it as a Bearer token. Project ownership is assigned from the authenticated account and is never accepted from the request body. Authenticated users can access only their own projects and related resources.
+## Architecture
 
-Authentication request shapes are `{ "name": "Alex Morgan", "email": "alex@example.com", "password": "at-least-10-characters" }` for registration and `{ "email": "alex@example.com", "password": "at-least-10-characters" }` for login. Successful responses include `{ "data": { "user": { "id": "...", "name": "...", "email": "...", "role": "member" }, "accessToken": "..." } }`. The web app stores the token for the current browser tab and the API accepts it using `Authorization: Bearer <accessToken>`.
+EnvFlow is a three-tier application. The backend uses a routes → middleware → controllers → services → models structure.
 
-### Example requests
-
-Create a project (send the Bearer token returned by registration or login):
-
-```http
-POST /api/projects
-Content-Type: application/json
-
-{
-   "name": "Checkout Service",
-   "description": "Reliability tracking for checkout"
-}
+```text
+React + Tailwind + Axios
+          │
+          │ JSON REST API
+          ▼
+Express routes → authentication / authorization / validation
+          │
+          ▼
+Controllers → services → Mongoose models
+          │
+          ▼
+       MongoDB
 ```
 
-Example success response:
+### Repository layout
 
-```json
-{
-   "data": {
-      "_id": "665000000000000000000010",
-      "name": "Checkout Service",
-      "description": "Reliability tracking for checkout",
-      "ownerId": "<authenticated-user-id>",
-      "createdAt": "2026-12-20T10:05:00.000Z",
-      "updatedAt": "2026-12-20T10:05:00.000Z"
-   }
-}
+```text
+EnvFlow/
+├── backend/
+│   ├── src/
+│   │   ├── config/          # Database configuration
+│   │   ├── controllers/
+│   │   ├── middleware/
+│   │   ├── models/
+│   │   ├── routes/
+│   │   ├── services/
+│   │   └── validators/
+│   └── tests/
+├── frontend/
+│   └── src/
+│       ├── components/
+│       ├── pages/
+│       └── services/        # Shared Axios client and API modules
+├── docs/                    # Charter, context, and requirements
+└── README.md
 ```
 
-Upload a sanitized configuration file using multipart form data, with the file field named `file`:
+## Setup and Installation
+
+### Prerequisites
+
+- Node.js 22.14 or newer and npm.
+- MongoDB running locally or a MongoDB Atlas connection URI.
+- Git.
+
+### 1. Clone the repository
 
 ```sh
-curl -X POST http://localhost:5000/api/environments/665000000000000000000020/config-snapshots \
-   -F "file=@.env.staging"
+git clone https://github.com/shreyanewaskar/EnvFlow---Environment-and-Workflow-Reliability-Platform.git
+cd EnvFlow---Environment-and-Workflow-Reliability-Platform
 ```
 
-The API parses the file in memory, stores key metadata and allowlisted non-sensitive values only, and returns configuration key names/flags without values. Uploads are limited to one `.env` file and 1 MB. Uploaded files are never executed or written to disk.
+### 2. Install dependencies
 
-Create a workflow execution and submit a step event:
-
-```http
-POST /api/workflows/665000000000000000000050/executions
+```sh
+cd backend && npm ci
+cd ../frontend && npm ci
 ```
 
-```http
-POST /api/executions/665000000000000000000060/events
-Content-Type: application/json
+### 3. Configure environment variables
 
-{
-   "stepId": "validate-order",
-   "status": "succeeded",
-   "message": "Order validation completed"
-}
+Copy the example files (`backend/.env.example` to `backend/.env` and `frontend/.env.example` to `frontend/.env.local`) and set local values. In PowerShell:
+
+```powershell
+Copy-Item backend/.env.example backend/.env
+Copy-Item frontend/.env.example frontend/.env.local
 ```
 
-Workflow edits create a new immutable version; executions reference the exact version used. Dashboard reads detect overdue running executions and raise stuck alerts. Investigations and correlations remain leads for review, not confirmed causes.
+Set these variables in the backend `.env`:
 
-## Requirement Reality Checker
+```env
+PORT=5000
+NODE_ENV=development
+CLIENT_URL=http://localhost:5173
+MONGODB_URI=mongodb://127.0.0.1:27017/envflow
+JWT_SECRET=
+```
 
-The Requirement Reality Checker (RRC) is a rule-based project traceability module available from the application navigation at **Requirement Reality Checker** (`/requirements`). It helps users track whether project requirements are associated with application features and test cases, record test outcomes, document verification evidence, and review project coverage. It uses user-entered records only; EnvFlow does not inspect source code or automatically execute tests.
+Set the frontend API URL in `frontend/.env.local`:
 
-### Data architecture
+```env
+VITE_API_URL=http://localhost:5000/api
+```
 
-- `Requirement` belongs to a `Project`, has a project-unique `requirementCode`, implementation status, priority, feature ID links, test-case ID links, and optional current verification evidence.
-- `Feature` belongs to a `Project` and describes a module or capability. Multiple requirements may link to the same feature.
-- `TestCase` belongs to a `Project`, has a project-unique `testCaseCode`, steps, expected result, latest execution status, and last execution time.
-- `TestExecution` stores each recorded `PASSED`, `FAILED`, or `NOT_RUN` result, timestamp, note, and recording user. This history supports audit and pass-rate reporting.
-- Every linked feature, test case, and verification execution is checked against the requirement's project. The existing project owner and viewer role rules apply. RRC records are removed with their project.
+In development, the API can generate a process-only JWT secret when `JWT_SECRET` is empty; sessions will expire when the backend restarts. Set a private secret of at least 32 characters for stable local sessions. Never commit `.env` files or put backend secrets in `VITE_*` variables. The example templates contain no credentials.
 
-The Requirement document is the authoritative owner of feature and test-case mappings. Removing a feature clears its links. A test case with execution history cannot be deleted, preserving its audit records. Changing a requirement mapping, linked test definition, or linked test execution invalidates affected verification evidence and moves `VERIFIED` requirements back to `IMPLEMENTED`.
+### Production configuration
 
-### Coverage calculation and classification
+Configure variables in the hosting platforms, not in source files:
 
-For all project requirements, the analysis API returns each metric's numerator, denominator, and percentage. An empty denominator returns `0%`.
+- **Vercel frontend:** `VITE_API_URL=https://<your-render-service>.onrender.com/api`
+- **Render backend:** `CLIENT_URL=https://<your-actual-vercel-domain>.vercel.app`, `NODE_ENV=production`, `MONGODB_URI=<private MongoDB URI>`, and `JWT_SECRET=<private random secret of at least 32 characters>`.
+- Render supplies `PORT`. `CLIENT_URL` accepts multiple exact frontend origins separated by commas. Set it to the real Vercel domain; do not use `*`.
 
-- **Implementation coverage:** requirements with `IMPLEMENTED` or `VERIFIED` status / total requirements.
-- **Test coverage:** requirements with at least one linked test case / total requirements.
-- **Verified coverage:** requirements marked `VERIFIED` with valid current evidence / total requirements.
-- **Test pass rate:** passed execution records / all executed `PASSED` and `FAILED` records. `NOT_RUN` is excluded.
+Vite embeds `VITE_API_URL` into the frontend build, so redeploy the frontend after changing it. Enable Atlas network access for the backend host. Use HTTPS for deployed sites.
 
-Findings are independent, so one requirement may be both unmapped and missing test coverage. **Covered** requires valid verification evidence, at least one feature and test mapping, and no linked test case whose latest result is `FAILED`. **Uncovered** means `NOT_STARTED` with neither a feature nor a test. Other requirements are **partially covered**. Failed test results remain visible even if a requirement has other coverage. A test case link alone never establishes verification.
+## Running the Application
 
-Verification is an explicit user-recorded action. Manual evidence requires a note and recording account. Test-review evidence also requires at least one passing execution from a test case linked to that requirement. The module does not claim that either method proves source-code behavior.
+Run the API and frontend in separate terminals from the repository root:
 
-### Usage
+```sh
+cd backend
+npm run dev
+```
 
-1. Sign in, open **Requirement Reality Checker**, and select an existing project.
-2. Add requirements with project-unique IDs and set priority and implementation status.
-3. Add application features and test cases, then map them to requirements.
-4. Record test outcomes from the test-case view. Use execution history to review recorded results.
-5. Mark an implemented requirement verified only after recording manual or test-review evidence.
-6. Review dashboard metrics and coverage findings; use Reports to download CSV or print the report.
+```sh
+cd frontend
+npm run dev
+```
 
-### RRC API details
+Open the Vite URL printed in the frontend terminal (normally `http://localhost:5173`). The API health check is at `http://localhost:5000/api/health`.
 
-- Requirements: `POST/GET /api/projects/:projectId/requirements`; `GET/PUT/DELETE /api/requirements/:requirementId`.
-- Features: `POST/GET /api/projects/:projectId/features`; `GET/PUT/DELETE /api/features/:featureId`; replace/list requirement mappings at `PUT/GET /api/requirements/:requirementId/features`.
-- Test cases: `POST/GET /api/projects/:projectId/test-cases`; `GET/PUT/DELETE /api/test-cases/:testCaseId`; replace/list mappings at `PUT/GET /api/requirements/:requirementId/test-cases`.
-- Test runs: `POST/GET /api/test-cases/:testCaseId/executions` records and lists execution history.
-- Verification: `POST /api/requirements/:requirementId/verify` records evidence and sets the requirement to `VERIFIED` after validating the evidence references.
-- Analysis and reports: `GET /api/projects/:projectId/requirements/analysis`, `GET /api/projects/:projectId/requirements/report`, and `GET /api/projects/:projectId/requirements/report.csv`.
+The frontend uses the shared Axios client configured with `VITE_API_URL`. The API allows configured `CLIENT_URL` origins; development mode also permits localhost origins on alternate ports so Vite's fallback port works. Production uses only the configured origin allowlist. CORS is registered before API routes and enables credentials.
 
-All endpoints require the existing Bearer authentication and project ownership. Write endpoints reject viewer-role accounts. CSV export quotes fields, doubles embedded quotes, and prefixes spreadsheet-formula-leading values to reduce formula injection risk.
+## Screenshots
 
-### Security and current scope
+Screenshots and a hosted demo have not yet been added. Add project-owned images under `docs/screenshots/` and link them here when available. Suggested views: login, dashboard, environment comparison, workflow executions, investigations, and the Requirement Reality Checker.
 
-- Passwords are hashed with bcrypt before storage; password hashes and session version values are excluded from responses. Registration enforces a 10-character minimum; sign-in and registration are rate-limited.
-- The API uses short-lived, signed HS256 bearer tokens. Set a private `JWT_SECRET` with at least 32 characters. Signing out revokes existing tokens for that account. The frontend stores the access token in browser session storage; use HTTPS in deployed environments and protect the client against script injection.
-- When `NODE_ENV=development` and no valid `JWT_SECRET` is set, the backend generates a cryptographically random key in memory. All sessions expire when the backend restarts; set a local secret if you need stable sessions. No fallback key is allowed in other environments.
-- All application APIs require authentication. Resource access is restricted to the owning account; viewer-role accounts are read-only. Public registration creates member accounts only. Health checks remain public.
-- Configuration upload buffers are memory-only; raw file contents are never stored or logged. Only values for an explicit server-side allowlist can be retained, and API responses never include those values.
-- Authentication rate limiting uses in-memory counters and is suitable for the single-instance local demo; use a shared store and additional account recovery/verification controls before production deployment.
-- MongoDB connection failures are reported without printing connection strings or driver details; the API does not start listening unless the database connection succeeds.
+Live demo / video: **[Add demo link]**
 
-## Project layout
+## Testing
 
-- `frontend/` contains the Vite React application and client-side UI modules.
-- `backend/` contains the Express API, MongoDB configuration, and backend tests.
-- `docs/` contains project requirements and planning documents.
+Run the backend tests:
 
-Real `.env` files are ignored by Git. Only `.env.example` templates should be committed. Never place real configuration secrets in source files or logs.
+```sh
+cd backend
+npm test
+```
+
+Run the frontend tests, lint, and production build:
+
+```sh
+cd frontend
+npm test
+npm run lint
+npm run build
+```
+
+The test suites cover API authentication and validation, configuration parsing and safe comparisons, workflow monitoring and correlation logic, RRC models/services/analysis/reporting, and frontend pages. The backend suite uses Jest and Supertest; frontend UI tests use Jest and React Testing Library. A live MongoDB-backed end-to-end deployment test is not part of these automated suites.
+
+## AI Development Experience
+
+An AI coding assistant in VS Code was used to support codebase exploration, design discussions, implementation, debugging, and test creation. Changes were checked against the existing project structure and validated with the automated test suites, lint, and production build. AI output was treated as a draft to review and verify, not as a substitute for understanding or testing the application.
+
+## Known Limitations
+
+- Configuration/workflow correlations are heuristic investigation leads; they do not prove a configuration difference caused a failure.
+- EnvFlow records workflow and test information but does not execute application workflows or test suites itself.
+- RRC coverage and verification rely on records entered by project users; the application does not verify source-code behavior.
+- Authentication rate limiting uses in-memory counters, suitable for a single-instance demo but not a horizontally scaled production deployment without a shared store.
+- Account recovery and email verification are not implemented.
+- Hosted demo and screenshot links are pending.
+
+## Author
+
+**Shreya Newaskar**
+
+## Security
+
+Passwords are hashed with bcryptjs. Access tokens are signed using HS256 and expire after eight hours; logout revokes sessions for the account. Authenticated users can access only their own project resources, and viewer-role accounts cannot write. Configuration upload values are not logged or persisted raw; sensitive values are discarded and only explicitly allowlisted safe values may be retained. Keep MongoDB credentials and `JWT_SECRET` private, rotate any credentials that have been exposed, and configure secrets only in backend hosting environment settings.

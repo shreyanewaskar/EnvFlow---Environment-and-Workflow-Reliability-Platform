@@ -1,5 +1,6 @@
+import { jest } from '@jest/globals'
 import request from 'supertest'
-import app from '../src/app.js'
+import app, { createCorsOptions } from '../src/app.js'
 import { sanitizeSnapshot } from '../src/services/configService.js'
 import Workflow from '../src/models/Workflow.js'
 import User from '../src/models/User.js'
@@ -7,6 +8,32 @@ import { createEventSchema } from '../src/validators/workflowValidators.js'
 import { isEnvConfigurationFilename } from '../src/middleware/uploadConfig.js'
 
 describe('API validation and safe configuration handling', () => {
+  it('allows only configured CORS origins, supports multiple entries, and permits non-browser requests', () => {
+    const options = createCorsOptions('https://envflow.vercel.app, https://preview.vercel.app')
+    const callback = jest.fn()
+
+    options.origin('https://envflow.vercel.app', callback)
+    expect(callback).toHaveBeenLastCalledWith(null, true)
+    options.origin('https://preview.vercel.app', callback)
+    expect(callback).toHaveBeenLastCalledWith(null, true)
+    options.origin(undefined, callback)
+    expect(callback).toHaveBeenLastCalledWith(null, true)
+    options.origin('https://untrusted.example', callback)
+    expect(callback).toHaveBeenLastCalledWith(expect.any(Error))
+    expect(options.credentials).toBe(true)
+  })
+
+  it('allows alternate localhost ports only in development', () => {
+    const development = createCorsOptions('http://localhost:5173', true)
+    const production = createCorsOptions('http://localhost:5173', false)
+    const callback = jest.fn()
+
+    development.origin('http://localhost:5174', callback)
+    expect(callback).toHaveBeenLastCalledWith(null, true)
+    production.origin('http://localhost:5174', callback)
+    expect(callback).toHaveBeenLastCalledWith(expect.any(Error))
+  })
+
   it('requires a valid session before reaching protected project routes', async () => {
     const response = await request(app).get('/api/projects/not-an-object-id')
 
